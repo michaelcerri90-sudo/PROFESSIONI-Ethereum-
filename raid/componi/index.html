@@ -341,7 +341,11 @@ function disegnaBoard() {
     });
     html += `</div><div class="buff">`;
     for (const tipo of ["raid", "debuff", "utile"]) {
-      html += `<div class="riga"><span class="l">${R.TIPI[tipo]}</span>${R.BUFF.filter(b => b.tipo === tipo).map(b => buffIcona(b, pres.get(b.id))).join("")}</div>`;
+      html += `<div class="riga"><span class="l">${R.TIPI[tipo]}</span>${R.BUFF.filter(b => b.tipo === tipo).map(b => {
+        const chi = pres.get(b.id);
+        // blessing e aure dei paladini: quanti ne sono coperti, es. 2/3
+        return buffIcona(b, chi, b.su && chi ? `<em>${Math.min(chi.length, b.su)}/${b.su}</em>` : "");
+      }).join("")}</div>`;
     }
     const grp = R.BUFF.filter(b => b.tipo === "gruppo").map(b => {
       const n = raid.gruppi.filter(g => buffPresenti(g.filter(Boolean), r).has(b.id)).length;
