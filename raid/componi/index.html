@@ -80,6 +80,9 @@ p{margin:0}
 .gruppo{background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:6px}
 .gruppo .t{display:flex;justify-content:space-between;align-items:center;font-size:14px;color:var(--muted);margin-bottom:4px;gap:4px}
 .gruppo .t .b{display:flex;gap:1px;flex-wrap:wrap;justify-content:flex-end}
+.gruppo .t .bi{margin-right:10px}
+.gruppo .t .bi img{width:21px;height:21px;border-radius:2px;border:0}
+.gruppo .t .bi em{font-size:10px;right:-4px;bottom:-5px;line-height:1.1}
 .slot{min-height:36px;border:1px dashed var(--line);border-radius:4px;margin-bottom:3px;display:flex;align-items:stretch}
 .slot.vuoto{align-items:center;justify-content:center;color:#55606d;font-size:14px;cursor:pointer}
 .slot.vuoto:hover,.slot.over{border-color:var(--gold);color:var(--gold)}
@@ -335,7 +338,7 @@ function disegnaBoard() {
     raid.gruppi.forEach((g, gi) => {
       const pg = buffPresenti(g.filter(Boolean), r);
       const gb = R.BUFF.filter(b => b.tipo === "gruppo" && pg.has(b.id));
-      html += `<div class="gruppo"><div class="t"><span>Gruppo ${gi + 1}</span><span class="b">${gb.map(b => icona(b.icona, b.nome + ": " + pg.get(b.id).join(", "))).join("")}</span></div>` +
+      html += `<div class="gruppo"><div class="t"><span>Gruppo ${gi + 1}</span><span class="b">${gb.map(b => b.su ? buffIcona(b, pg.get(b.id), `<em>${Math.min(pg.get(b.id).length, b.su)}/${b.su}</em>`) : icona(b.icona, b.nome + ": " + pg.get(b.id).join(", "))).join("")}</span></div>` +
         g.map((u, s) => u ? `<div class="slot" data-slot="${r},${gi},${s}">${chip(u, { tab: raid, r })}<button class="x" type="button" data-x="${esc(u)}" data-xd="${r},${gi},${s}" title="Togli">×</button></div>`
           : `<div class="slot vuoto" data-slot="${r},${gi},${s}">+</div>`).join("") + `</div>`;
     });

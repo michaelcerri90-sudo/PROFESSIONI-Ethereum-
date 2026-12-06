@@ -68,11 +68,12 @@ window.RAID = (function () {
     { id: "goa", nome: "Grace of Air Totem", icona: "spell_nature_invisibilitytotem", tipo: "raid", da: ["SHAMAN"] },
     { id: "wf", nome: "Windfury Totem", icona: "spell_nature_windfury", tipo: "raid", da: ["SHAMAN"] },
     { id: "ftt", nome: "Flametongue Totem", icona: "spell_nature_guardianward", tipo: "raid", da: ["SHAMAN"] },
-    // paladini: un simbolo per tutti i blessing (Greater Blessing, su tutto il raid) e uno per tutte le aure;
-    // "su" = quanti ce ne sono: ogni paladino ne copre uno, il contatore dice quanti (es. 2/3, 1/6)
+    // paladini: un simbolo per tutti i blessing (Greater Blessing, su tutto il raid); "su" = quanti ce ne sono:
+    // ogni paladino ne copre uno, il contatore dice quanti (es. 2/3)
     { id: "blessing", nome: "Blessing (Kings, Might, Wisdom)", icona: "spell_magic_magearmor", tipo: "raid", da: ["PALADIN"], su: 3 },
-    { id: "aure", nome: "Aure (Devotion, Retribution, Concentration, resistenze)", icona: "spell_holy_devotionaura", tipo: "raid", da: ["PALADIN"], su: 6 },
     // solo il gruppo
+    // aure dei paladini: valgono per il party, un simbolo per tutte; nel gruppo il contatore dice quante (es. 1/6)
+    { id: "aure", nome: "Aure (Devotion, Retribution, Concentration, resistenze)", icona: "spell_holy_devotionaura", tipo: "gruppo", da: ["PALADIN"], su: 6 },
     { id: "manaspring", nome: "Mana Spring Totem", icona: "spell_nature_manaregentotem", tipo: "gruppo", da: ["SHAMAN"] },
     { id: "manatide", nome: "Mana Tide Totem", icona: "spell_frost_summonwaterelemental", tipo: "gruppo", da: ["SHAMAN:resto"], nota: "talento Restoration" },
     { id: "tremor", nome: "Tremor Totem", icona: "spell_nature_tremortotem", tipo: "gruppo", da: ["SHAMAN"] },
