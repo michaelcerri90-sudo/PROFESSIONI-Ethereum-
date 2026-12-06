@@ -56,8 +56,8 @@ window.RAID = (function () {
   const BUFF = [
     { id: "bs", nome: "Battle Shout", icona: "ability_warrior_battleshout", tipo: "raid", da: ["WARRIOR"] },
     { id: "gotw", nome: "Gift of the Wild", icona: "spell_nature_giftofthewild", tipo: "raid", da: ["DRUID"] },
-    { id: "lotp", nome: "Leader of the Pack", icona: "spell_nature_unyeildingstamina", tipo: "raid", da: ["DRUID:feral-tank", "DRUID:feral-dps"], nota: "talento Feral" },
-    { id: "moonkin", nome: "Moonkin Aura", icona: "spell_nature_moonglow", tipo: "raid", da: ["DRUID:balance"], nota: "talento Balance" },
+    // Leader of the Pack e Moonkin Aura: stesso buff su Forever, un simbolo solo
+    { id: "lotp", nome: "Leader of the Pack / Moonkin Aura", icona: "spell_nature_unyeildingstamina", tipo: "raid", da: ["DRUID:feral-tank", "DRUID:feral-dps", "DRUID:balance"], nota: "talento Feral o Balance" },
     { id: "aotw", nome: "Aspect of the Wild", icona: "spell_nature_protectionformnature", tipo: "raid", da: ["HUNTER"] },
     { id: "trueshot", nome: "Trueshot Aura", icona: "ability_trueshot", tipo: "raid", da: ["HUNTER:mm"], nota: "talento Marksmanship" },
     { id: "ab", nome: "Arcane Brilliance", icona: "spell_holy_magicalsentry", tipo: "raid", da: ["MAGE"] },
