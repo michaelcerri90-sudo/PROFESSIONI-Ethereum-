@@ -77,6 +77,7 @@ window.RAID = (function () {
     { id: "manaspring", nome: "Mana Spring Totem", icona: "spell_nature_manaregentotem", tipo: "gruppo", da: ["SHAMAN"] },
     { id: "manatide", nome: "Mana Tide Totem", icona: "spell_frost_summonwaterelemental", tipo: "gruppo", da: ["SHAMAN:resto"], nota: "talento Restoration" },
     { id: "tremor", nome: "Tremor Totem", icona: "spell_nature_tremortotem", tipo: "gruppo", da: ["SHAMAN"] },
+    { id: "darkinsp", nome: "Dark Inspiration (+15% Spirit)", icona: "spell_warlock_demonsoul", tipo: "gruppo", da: ["PRIEST:shadow"], nota: "talento Shadow" },
     { id: "ve", nome: "Vampiric Embrace", icona: "spell_shadow_unsummonbuilding", tipo: "gruppo", da: ["PRIEST:shadow"], nota: "talento Shadow" },
     { id: "bloodpact", nome: "Blood Pact", icona: "spell_shadow_bloodboil", tipo: "gruppo", da: ["WARLOCK"] },
     // debuff sul boss
