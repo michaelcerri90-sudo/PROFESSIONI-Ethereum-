@@ -328,7 +328,7 @@ $("incolla").addEventListener("input", async ev => {
     opzioni = daStringa(t);
     if (!opzioni.length) throw new Error("nella stringa non ci sono ricette: in gioco apri la finestra della professione e ricrea la stringa");
     e.className = "esito ok";
-    e.textContent = `Trovate ${opzioni.length} professioni nella stringa.`;
+    e.textContent = opzioni.length === 1 ? "Trovata 1 professione nella stringa." : `Trovate ${opzioni.length} professioni nella stringa.`;
     mostraScelte();
   } catch (err) {
     e.className = "esito bad"; e.textContent = "Non riesco a leggere la stringa: " + err.message;
