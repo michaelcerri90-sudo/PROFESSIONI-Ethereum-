@@ -150,9 +150,10 @@ async function caricaPrezzi() {
     const r = await fetch("https://umbralmarket.com/api/forever/v1/items?region=eu&set=B&faction=horde");
     const d = await r.json();
     const f = Object.fromEntries(d.fields.map((k, i) => [k, i]));
+    // tutti gli oggetti all'asta (alcuni da raid, come Dark Rune, non sono nella categoria "consumabili"): i consumabili escono per primi
     for (const row of d.rows) {
-      if (row[f.cls] !== 0) continue;
-      CAT.set(row[f.id], { n: row[f.name], ic: row[f.icon], p: row[f.mkt] ?? row[f.minp] ?? null, asta: true });
+      if (row[f.bkey] && CAT.has(row[f.id])) continue;
+      CAT.set(row[f.id], { n: row[f.name], ic: row[f.icon], p: row[f.mkt] ?? row[f.minp] ?? null, asta: true, cons: row[f.cls] === 0 });
     }
     PREZZI_TS = d.scanned || d.ts || 0;
   } catch (e) { PREZZI_TS = -1; }
@@ -248,7 +249,8 @@ function trova(q) {
   if (q.length < 2) return [];
   const ql = q.toLowerCase(), out = [];
   for (const [id, c] of CAT) if (c.n.toLowerCase().includes(ql)) out.push({ id, ...c });
-  out.sort((a, b) => (a.n.toLowerCase().startsWith(ql) ? 0 : 1) - (b.n.toLowerCase().startsWith(ql) ? 0 : 1) || a.n.localeCompare(b.n));
+  const peso = x => (x.n.toLowerCase().startsWith(ql) ? 0 : 2) + (x.cons === false ? 1 : 0);
+  out.sort((a, b) => peso(a) - peso(b) || a.n.localeCompare(b.n));
   return out.slice(0, 30);
 }
 function mostraMenu() {
