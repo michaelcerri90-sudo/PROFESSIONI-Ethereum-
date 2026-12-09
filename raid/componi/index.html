@@ -501,9 +501,12 @@ window.addEventListener("beforeunload", e => { if (sporco) { e.preventDefault();
       const vecchie = d.bozza.spec || {};
       comp = { raids: (d.bozza.raids || []).map(t => { const sp = { ...(t.spec || {}) };
         for (const u of t.gruppi.flat().concat(t.panca || [])) if (u && vecchie[u] && !sp[u]) sp[u] = vecchie[u];
-        return { ...t, panca: t.panca || [], spec: sp }; }), panchina: [], spec: {} };
+        // chi nel frattempo si e' tolto o ha cambiato personaggio non e' piu' tra gli iscritti: esce dalla bozza
+        const c = u => u && EV.unita[u] ? u : null;
+        for (const k of Object.keys(sp)) if (!EV.unita[k]) delete sp[k];
+        return { ...t, gruppi: (t.gruppi || []).map(g => g.map(c)), panca: (t.panca || []).filter(c), spec: sp }; }), panchina: [], spec: {} };
     }
-    if (d.bozza && (d.bozza.panchina || []).length && comp.raids[0]) comp.raids[0].panca.push(...d.bozza.panchina.filter(u => !comp.raids[0].panca.includes(u)));
+    if (d.bozza && (d.bozza.panchina || []).length && comp.raids[0]) comp.raids[0].panca.push(...d.bozza.panchina.filter(u => EV.unita[u] && !comp.raids[0].panca.includes(u)));
     try { const rr = await fetch(`${R.RELAY}/raid/referenti?t=${encodeURIComponent(token)}&id=${encodeURIComponent(evId)}`); if (rr.ok) REFERENTI = (await rr.json()).referenti || []; } catch (e) {}
     // una tabella per ogni raid del giorno che non ne ha ancora una
     for (const x of EV.raids) if (!comp.raids.some(t => t.k === x.k)) comp.raids.push(tabella(x.taglia, x.k));
