@@ -156,8 +156,10 @@ async function caricaPrezzi() {
     const f = Object.fromEntries(d.fields.map((k, i) => [k, i]));
     // solo consumabili (classe 0 dell'asta) e munizioni (classe 6); in piu' i pochi da raid che l'asta mette altrove (Dark Rune)
     for (const row of d.rows) {
-      const id = row[f.id], cls = row[f.cls];
+      const id = row[f.id], cls = row[f.cls], sub = row[f.sub];
       if (cls !== 0 && cls !== 6 && !AMMESSI.has(id)) continue;
+      // niente kit armatura, punte e catene (6) ne' mirini e aggeggi (14): sono permanenti; niente pergamene di quest "Craftsman's Writ"
+      if (cls === 0 && (sub === 6 || sub === 14 || /^Craftsman's Writ/i.test(row[f.name]))) continue;
       if (row[f.bkey] && CAT.has(id) && CAT.get(id).asta) continue;
       CAT.set(id, { n: row[f.name], ic: row[f.icon], p: row[f.mkt] ?? row[f.minp] ?? null, asta: true });
     }
