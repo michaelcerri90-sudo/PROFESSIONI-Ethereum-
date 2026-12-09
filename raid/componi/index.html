@@ -154,11 +154,11 @@ textarea{min-height:120px;resize:vertical}
 
 <dialog id="dlg">
   <form method="dialog" id="frm">
-    <h2>Pubblica i gruppi</h2>
-    <p class="muted">Il bot scrive i gruppi nel canale del raid e manda un messaggio privato a ogni convocato e a chi e' in panchina.</p>
+    <h2 id="dlgTitolo">Pubblica i gruppi</h2>
+    <p class="muted" id="dlgSotto">Il bot scrive i gruppi nel canale del raid e manda un messaggio privato a ogni convocato e a chi e' in panchina.</p>
     <label>Luogo di ritrovo (facoltativo)<input type="text" id="ritrovo" maxlength="80" placeholder="es. all'ingresso di Hyjal"></label>
     <label>Consumabili<textarea id="consumabili" maxlength="800"></textarea></label>
-    <div class="barra"><button class="btn" type="submit" value="ok">Pubblica e avvisa</button><button class="btn min" type="submit" value="annulla" formnovalidate>Annulla</button></div>
+    <div class="barra"><button class="btn" type="submit" value="ok" id="dlgOk">Pubblica e avvisa</button><button class="btn min" type="submit" value="annulla" formnovalidate>Annulla</button></div>
   </form>
 </dialog>
 
@@ -535,11 +535,40 @@ $("pubblica").onclick = () => {
   // senza referenti gli inviti automatici in gioco li fa solo l'ERT di chi pubblica
   const senza = comp.raids.filter(r => r.gruppi.flat().some(Boolean) && !String(r.ref || "").trim()).map(r => raidDi(r) ? raidDi(r).raidNome : "un raid");
   if (senza.length && !confirm(`${senza.join(", ")}: nessun referente.\n\nGli inviti automatici in gioco (ERT) li farai solo tu, dal tuo personaggio. Pubblico lo stesso?\n\n(Annulla e scegli i referenti nella tendina "Referenti" del raid.)`)) return;
-  if (!$("consumabili").value) $("consumabili").value = "- Flask o elisir principale\n- Pozioni di cura e di mana\n- Cibo con buff\n- Bende\n- Reagenti per i buff (candele, polveri)";
+  if (!PUBBLICATO && !$("consumabili").value) $("consumabili").value = "- Flask o elisir principale\n- Pozioni di cura e di mana\n- Cibo con buff\n- Bende\n- Reagenti per i buff (candele, polveri)";
   $("dlg").showModal();
 };
+// gruppi gia' pubblicati: si aggiornano. Il bot avvisa solo chi e' cambiato e manda la stringa nuova solo per i raid cambiati
+let PUBBLICATO = false;
+function modoAggiorna() {
+  PUBBLICATO = true;
+  $("pubblica").textContent = "Aggiorna gruppi pubblicati";
+  $("dlgTitolo").textContent = "Aggiorna i gruppi pubblicati";
+  $("dlgSotto").textContent = "Il bot corregge i messaggi dei gruppi nel canale e scrive in privato solo a chi è cambiato: aggiunto, tolto, spostato di raid o da/verso la panchina, cambio di personaggio o spec. La stringa nuova per ERT va ai referenti dei raid cambiati.";
+  $("dlgOk").textContent = "Aggiorna e avvisa";
+}
+async function aggiornaPubblicati() {
+  preparaCampo();
+  const dati = { comp, ritrovo: $("ritrovo").value, consumabili: $("consumabili").value, aggiorna: true };
+  const p = await chiama("/raid/pubblica", { ...dati, prova: true });
+  const righe = [["Nuovi", p.nuovi], ["Spostati o cambiati", p.spostati], ["Tolti", p.tolti]].filter(([, l]) => l && l.length).map(([t, l]) => `${t}: ${l.join(", ")}`);
+  if (!confirm(righe.length ? `Il bot scrive in privato solo a:\n\n${righe.join("\n")}\n\nAggiorno?` : "Nessun giocatore è cambiato: aggiorno solo i messaggi nel canale (e la stringa, se è cambiato qualcosa come referenti o campo). Procedo?")) return esito("Aggiornamento annullato.", false);
+  esito("Aggiornamento in corso...", true);
+  const d = await chiama("/raid/pubblica", dati);
+  sporco = false;
+  let fatti = 0, errori = 0;
+  const giri = [...[...Array(Math.ceil((d.utenti || []).length / 12)).keys()].map(i => ({ utenti: d.utenti.slice(i * 12, i * 12 + 12), cambio: true })),
+    ...[...Array(Math.ceil((d.tolti || []).length / 12)).keys()].map(i => ({ utenti: [], tolti: d.tolti.slice(i * 12, i * 12 + 12) }))];
+  for (const g of giri) {
+    const r = await chiama("/raid/avvisa", g);
+    Object.values(r.esiti || {}).forEach(v => v === "ok" ? fatti++ : errori++);
+    esito(`Messaggi privati inviati: ${fatti}...`, true);
+  }
+  esito(`Gruppi aggiornati. Messaggi privati: ${fatti} inviati${errori ? `, ${errori} non riusciti (messaggi diretti chiusi)` : ""}.${d.righe ? ` Stringa nuova per ERT mandata a ${d.referenti === 1 ? "1 persona" : d.referenti + " persone"} (referenti e officer).` : " Le stringhe per ERT non cambiano."}${d.avviso ? " " + d.avviso : ""}`, !d.avviso && !errori);
+}
 $("dlg").addEventListener("close", async () => {
   if ($("dlg").returnValue !== "ok") return;
+  if (PUBBLICATO) { try { await aggiornaPubblicati(); } catch (err) { esito("Aggiornamento non riuscito: " + err.message, false); } return; }
   try {
     esito("Pubblicazione in corso...", true);
     preparaCampo();
@@ -552,6 +581,7 @@ $("dlg").addEventListener("close", async () => {
       Object.values(r.esiti || {}).forEach(v => v === "ok" ? fatti++ : errori++);
       esito(`Messaggi privati inviati: ${fatti}/${lista.length}...`, true);
     }
+    modoAggiorna();
     esito(`Pubblicato. Messaggi privati: ${fatti} inviati${errori ? `, ${errori} non riusciti (hanno i messaggi diretti chiusi)` : ""}.${d.referenti ? ` Stringa per l'addon mandata in privato a ${d.referenti === 1 ? "1 referente" : d.referenti + " referenti"}.` : ""}${d.avviso ? " " + d.avviso : ""}`, !d.avviso && !errori);
   } catch (err) { esito("Pubblicazione non riuscita: " + err.message, false); }
 });
@@ -601,7 +631,7 @@ window.addEventListener("beforeunload", e => { if (sporco) { e.preventDefault();
     try { const rr = await fetch(`${R.RELAY}/raid/referenti?t=${encodeURIComponent(token)}&id=${encodeURIComponent(evId)}`); if (rr.ok) REFERENTI = (await rr.json()).referenti || []; } catch (e) {}
     // una tabella per ogni raid del giorno che non ne ha ancora una
     for (const x of EV.raids) if (!comp.raids.some(t => t.k === x.k)) comp.raids.push(tabella(x.taglia, x.k));
-    if (d.pubblicato) { $("ritrovo").value = d.pubblicato.ritrovo || ""; $("consumabili").value = d.pubblicato.consumabili || ""; }
+    if (d.pubblicato) { $("ritrovo").value = d.pubblicato.ritrovo || ""; $("consumabili").value = d.pubblicato.consumabili || ""; modoAggiorna(); }
     disegna();
   } catch (err) { $("titolo").textContent = "Non riesco ad aprire il raid"; $("sotto").textContent = err.message; }
 })();
