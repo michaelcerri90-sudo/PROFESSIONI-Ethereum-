@@ -112,7 +112,7 @@ const token = h.get("t") || "", G = (h.get("g") || "").replace(/\D/g, "");
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const ICO = n => `https://wow.zamimg.com/images/wow/icons/medium/${(n || "inv_misc_questionmark").toLowerCase()}.jpg`;
-const WH = id => `https://www.wowhead.com/classic/item=${id}`;
+const WH = id => `https://www.wowhead.com/forever/item=${id}`;
 const TUTTI = "*", TUTTI_NOME = "All classes";
 
 // oggetti che non si vendono all'asta (legati quando li raccogli) ma si usano in raid
