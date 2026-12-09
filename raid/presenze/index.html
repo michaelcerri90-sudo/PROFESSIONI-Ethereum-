@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Presenze · Ethereum</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+SC:wght@500;700&family=Alegreya+Sans:wght@400;500;700&display=swap">
+<style>
+/* Presenze ai raid (solo officer): per giocatore (conteggi e percentuale) e per raid (con le segnalazioni).
+   "Verificato in gioco" = l'ERT di chi aveva l'assist ha visto chi c'era davvero nel gruppo del raid. */
+:root{
+  color-scheme:dark;
+  --bg:#0d1117; --panel:#151b24; --panel-2:#1c2430; --line:#2a3442; --ink:#e9e3d2; --muted:#9aa3ae;
+  --gold:#ffd000; --ok:#40c040; --bad:#ff6b5a; --warn:#ffc61a;
+  --font-display:"Alegreya SC","Palatino Linotype",Georgia,serif;
+  --font-body:"Alegreya Sans","Segoe UI",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{background:var(--bg)}
+body{margin:0;color:var(--ink);font-family:var(--font-body);font-size:16px;line-height:1.35;padding:20px max(16px,env(safe-area-inset-left,0px)) 60px}
+.wrap{max-width:1300px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+h1{font-family:var(--font-display);font-size:clamp(26px,4vw,36px);margin:0;line-height:1.1}
+h1 small{display:block;font-family:var(--font-body);font-size:15px;font-weight:500;color:var(--muted);letter-spacing:.06em;text-transform:uppercase;margin-bottom:4px}
+.muted{color:var(--muted);font-size:14px}
+.barra{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.tab{background:var(--panel-2);color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:6px 14px;font:inherit;cursor:pointer}
+.tab.on{background:var(--gold);color:#1a1400;border-color:var(--gold);font-weight:700}
+select{font:inherit;font-size:15px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:5px 8px}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:12px;overflow:auto}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{font-size:12px;font-weight:500;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);text-align:left;padding:5px 8px;border-bottom:1px solid var(--line);cursor:pointer;white-space:nowrap}
+td{padding:5px 8px;border-bottom:1px solid #1e2632}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+tr.pers{cursor:pointer}tr.pers:hover td{background:var(--panel-2)}
+.grado{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:18px;padding:0 4px;border-radius:9px;border:1.5px solid currentColor;font-size:11px;font-weight:700;margin-left:6px}
+.gO{color:#ff7d0a}.gRL{color:#3ce07a}.gR{color:#ffd000}.gM{color:#5ab4ff}.gF{color:#9aa3ae}
+.st{display:inline-block;padding:1px 7px;border-radius:10px;font-size:13px;font-weight:700}
+.s-presente{background:rgba(64,192,64,.18);color:var(--ok)}.s-ritardo{background:rgba(255,198,26,.16);color:var(--warn)}
+.s-panchina{background:rgba(90,180,255,.16);color:#5ab4ff}.s-noshow{background:rgba(255,107,90,.2);color:var(--bad)}
+.s-assente{background:#2a3442;color:var(--ink)}.s-nonscelto{background:#20262f;color:var(--muted)}.s-noniscritto{background:transparent;color:#6b7480;border:1px dashed #3a4150}
+.pct{font-weight:700}
+.dett td{background:var(--bg);padding:8px 14px}
+.dett .riga{display:flex;gap:10px;align-items:center;padding:2px 0;font-size:14px}
+.raidh{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 4px;border-bottom:1px solid var(--line);cursor:pointer}
+.raidh b{font-family:var(--font-display);font-size:18px}
+.ver{font-size:12px;border-radius:3px;padding:1px 6px}.ver.si{color:var(--ok);border:1px solid var(--ok)}.ver.no{color:var(--muted);border:1px solid var(--line)}
+.conta{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+.lista-raid .gioc{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:4px 14px;padding:8px 4px 14px}
+.gioc .g{display:flex;align-items:center;gap:8px;font-size:14px}
+.gioc .g .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gioc select{font-size:13px;padding:2px 4px}
+.da{font-size:12px;color:var(--muted)}
+.esito{font-size:14px;min-height:18px}.esito.ok{color:var(--ok)}.esito.ko{color:var(--bad)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1><small>Raid Ethereum · solo officer</small>Presenze</h1>
+  <p class="muted" id="sotto">Caricamento...</p>
+  <div class="barra" id="barra" hidden>
+    <button class="tab on" type="button" data-vista="pers">Per giocatore</button>
+    <button class="tab" type="button" data-vista="raid">Per raid</button>
+    <select id="periodo"><option value="30">Ultimi 30 giorni</option><option value="90" selected>Ultimi 3 mesi</option><option value="0">Da sempre</option></select>
+    <select id="gradi"><option value="">Tutti i rank</option><option value="O">Officer</option><option value="RL">Referenti</option><option value="R">Raider</option><option value="M">Member</option><option value="F">ForEver</option></select>
+    <span class="esito" id="esito"></span>
+  </div>
+  <div class="box" id="vista" hidden></div>
+</div>
+<script src="../dati.js"></script>
+<script>
+const R = window.RAID;
+const h = new URLSearchParams(location.hash.slice(1));
+const token = h.get("t") || "", G = (h.get("g") || "").replace(/\D/g, "");
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const NOMI = { presente: "Presente", ritardo: "In ritardo", panchina: "Panchina", noshow: "No-show", assente: "Assente (avvisato)", nonscelto: "Iscritto, non scelto", noniscritto: "Non iscritto" };
+const GRADI = { O: "Officer", RL: "Referente", R: "Raider", M: "Member", F: "ForEver" };
+let D = null, VISTA = "pers", ORD = { k: "pct", su: false }, APERTO = null, RAID_APERTO = null;
+const quando = ts => new Date(ts * 1000).toLocaleDateString("it-IT", { weekday: "short", day: "2-digit", month: "2-digit" }) + " " + new Date(ts * 1000).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
+const st = s => `<span class="st s-${s}">${NOMI[s] || s}</span>`;
+const grado = g => g && GRADI[g] ? `<span class="grado g${g}" title="${GRADI[g]}">${g}</span>` : "";
+
+function raidNelPeriodo() {
+  const gg = +$("periodo").value, da = gg ? Date.now() / 1000 - gg * 86400 : 0;
+  return D.raid.filter(r => r.ts >= da);
+}
+function persone() {
+  const g = $("gradi").value;
+  // solo chi ha un rank della gilda (chi ha lasciato la gilda non c'e')
+  return Object.entries(D.persone).filter(([, p]) => p.grado && p.grado !== "-" && (!g || p.grado === g));
+}
+function conti(u, raid) {
+  const c = { presente: 0, ritardo: 0, panchina: 0, noshow: 0, assente: 0, nonscelto: 0, noniscritto: 0 };
+  for (const r of raid) { const x = r.righe[u]; if (x) c[x.s] = (c[x.s] || 0) + 1; }
+  const tot = raid.length, ci = c.presente + c.ritardo + c.panchina;
+  c.pct = tot ? Math.round(ci * 100 / tot) : 0; c.tot = tot;
+  return c;
+}
+function disegna() {
+  const raid = raidNelPeriodo();
+  if (VISTA === "pers") {
+    const righe = persone().map(([u, p]) => ({ u, p, c: conti(u, raid) }));
+    const k = ORD.k;
+    righe.sort((a, b) => (k === "nome" ? a.p.nome.localeCompare(b.p.nome) : (a.c[k] - b.c[k])) * (ORD.su ? 1 : -1) || a.p.nome.localeCompare(b.p.nome));
+    const col = [["nome", "Giocatore"], ["presente", "Presente"], ["ritardo", "In ritardo"], ["panchina", "Panchina"], ["noshow", "No-show"], ["assente", "Assente avvisato"], ["nonscelto", "Non scelto"], ["noniscritto", "Non iscritto"], ["pct", "Presenze"]];
+    let o = `<table><tr>${col.map(([c, t]) => `<th class="${c === "nome" ? "" : "n"}" data-ord="${c}">${t}${ORD.k === c ? (ORD.su ? " ▲" : " ▼") : ""}</th>`).join("")}</tr>`;
+    for (const { u, p, c } of righe) {
+      o += `<tr class="pers" data-u="${u}"><td><b>${esc(p.nome)}</b>${grado(p.grado)} <span class="da">${esc(p.pg.join(", "))}</span></td>` +
+        ["presente", "ritardo", "panchina", "noshow", "assente", "nonscelto", "noniscritto"].map(s => `<td class="n">${c[s] ? (s === "noshow" ? `<b style="color:var(--bad)">${c[s]}</b>` : c[s]) : `<span class="da">0</span>`}</td>`).join("") +
+        `<td class="n pct" style="color:${c.pct >= 75 ? "var(--ok)" : c.pct >= 50 ? "var(--warn)" : "var(--bad)"}">${c.pct}%</td></tr>`;
+      if (APERTO === u) {
+        o += `<tr class="dett"><td colspan="9">${raid.filter(r => r.righe[u]).map(r => { const x = r.righe[u]; return `<div class="riga">${st(x.s)}<span>${esc(quando(r.ts))} · <b>${esc(r.nome)}</b>${x.pg ? " · " + esc(x.pg) : ""}</span>${x.da ? `<span class="da">segnalato da ${esc(x.da)} (era: ${NOMI[x.auto] || x.auto})</span>` : ""}${r.verificato ? "" : `<span class="da">non verificato in gioco</span>`}</div>`; }).join("") || `<span class="da">Nessun raid nel periodo.</span>`}</td></tr>`;
+      }
+    }
+    if (!righe.length) o += `<tr><td colspan="9" class="da">Nessuno con questo rank.</td></tr>`;
+    $("vista").innerHTML = o + "</table><p class=\"muted\" style=\"margin-top:10px\">Presenze = (presente + in ritardo + panchina) sui raid pubblicati del periodo. No-show = era titolare e non si è visto nel gruppo del raid (lo rileva ERT di chi ha l'assist) o è stato segnalato da un officer. Clic su un giocatore: i suoi raid.</p>";
+    return;
+  }
+  const chi = persone();
+  let o = `<div class="lista-raid">`;
+  for (const r of raid) {
+    const c = {};
+    for (const [u] of chi) { const x = r.righe[u]; if (x) c[x.s] = (c[x.s] || 0) + 1; }
+    const id = `${r.ev}:${r.n}`;
+    o += `<div class="raidh" data-raid="${id}"><b>${esc(r.nome)}</b><span class="muted">${esc(quando(r.ts))}</span><span class="ver ${r.verificato ? "si" : "no"}">${r.verificato ? "verificato in gioco" : "non verificato in gioco"}</span>
+      <span class="conta">${["presente", "ritardo", "panchina", "noshow", "assente"].filter(s => c[s]).map(s => `${st(s)} ${c[s]}`).join(" ")}</span></div>`;
+    if (RAID_APERTO === id) {
+      const lista = chi.filter(([u]) => r.righe[u] && r.righe[u].s !== "noniscritto")
+        .sort((a, b) => ["presente", "ritardo", "noshow", "panchina", "assente", "nonscelto"].indexOf(r.righe[a[0]].s) - ["presente", "ritardo", "noshow", "panchina", "assente", "nonscelto"].indexOf(r.righe[b[0]].s));
+      o += `<div class="gioc">${lista.map(([u, p]) => { const x = r.righe[u]; return `<div class="g"><span class="nm"><b>${esc(x.pg || p.nome)}</b>${grado(p.grado)}${x.da ? ` <span class="da">segnalato da ${esc(x.da)}</span>` : ""}</span>
+        <select data-segna="${esc(r.ev)},${r.n},${u}" title="Cambia lo stato (segnalazione)">${Object.keys(NOMI).map(s => `<option value="${s}" ${x.s === s ? "selected" : ""}>${NOMI[s]}</option>`).join("")}${x.da ? `<option value="">↺ togli la segnalazione</option>` : ""}</select></div>`; }).join("")}</div>
+        <p class="muted" style="padding:0 4px 10px">Per segnalare chi non si è presentato: metti <b>No-show</b> accanto al nome. Chi non si era nemmeno iscritto non è in elenco (lo vedi in "Per giocatore").</p>`;
+    }
+  }
+  if (!raid.length) o += `<p class="muted">Nessun raid pubblicato nel periodo.</p>`;
+  $("vista").innerHTML = o + "</div>";
+}
+document.addEventListener("click", e => {
+  const t = e.target.closest("[data-vista],[data-ord],tr.pers,.raidh");
+  if (!t) return;
+  if (t.dataset.vista) { VISTA = t.dataset.vista; document.querySelectorAll("[data-vista]").forEach(b => b.classList.toggle("on", b === t)); }
+  else if (t.dataset.ord) { ORD = { k: t.dataset.ord, su: ORD.k === t.dataset.ord ? !ORD.su : t.dataset.ord === "nome" }; }
+  else if (t.dataset.u) APERTO = APERTO === t.dataset.u ? null : t.dataset.u;
+  else if (t.dataset.raid) { if (e.target.closest("select")) return; RAID_APERTO = RAID_APERTO === t.dataset.raid ? null : t.dataset.raid; }
+  disegna();
+});
+document.addEventListener("change", async e => {
+  if (e.target.id === "periodo" || e.target.id === "gradi") return disegna();
+  const s = e.target.dataset.segna;
+  if (!s) return;
+  const [ev, n, u] = s.split(",");
+  try {
+    const r = await fetch(R.RELAY + "/raid/presenze", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ t: token, g: G, ev, n: +n, u, s: e.target.value }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.errore || "errore " + r.status);
+    await carica();
+    esito("Segnalazione salvata.", true);
+  } catch (err) { esito("Non salvato: " + err.message, false); }
+});
+function esito(t, ok) { const e = $("esito"); e.textContent = t; e.className = "esito " + (ok ? "ok" : "ko"); }
+async function carica() {
+  const r = await fetch(`${R.RELAY}/raid/presenze?t=${encodeURIComponent(token)}&g=${G}`);
+  const d = await r.json();
+  if (!r.ok) throw new Error(d.errore || "errore " + r.status);
+  D = d; disegna();
+}
+(async () => {
+  if (!token || !G) { $("sotto").innerHTML = "Apri la pagina dal bottone che ti manda il bot con <b>/presenze</b> su Discord (solo officer)."; return; }
+  try {
+    await carica();
+    $("sotto").textContent = "Si registra da solo per ogni raid pubblicato: chi era titolare, in panchina, assente avvisato o non iscritto. Chi non si presenta lo rileva ERT in gioco (gruppo del raid) e puoi segnalarlo tu in Per raid.";
+    $("barra").hidden = false; $("vista").hidden = false;
+  } catch (err) { $("sotto").textContent = "Non riesco ad aprire le presenze: " + err.message; }
+})();
+</script>
+</body>
+
+</html>

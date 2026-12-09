@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Consumabili obbligatori · Ethereum</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+SC:wght@500;700&family=Alegreya+Sans:wght@400;500;700&display=swap">
+<style>
+/* Layout: a sinistra i raid con le loro liste, al centro la lista scelta: classi e spec a sinistra,
+   i consumabili della classe/spec scelta a destra (con quelli ereditati da "All classes" e dalla classe, in grigio).
+   Prezzi: asta Orda EU PvE da Umbral Market (si caricano nel browser, aggiornati ogni ora). */
+:root{
+  color-scheme:dark;
+  --bg:#0d1117; --panel:#151b24; --panel-2:#1c2430; --line:#2a3442; --ink:#e9e3d2; --muted:#9aa3ae;
+  --gold:#ffd000; --ok:#40c040; --bad:#ff6b5a;
+  --font-display:"Alegreya SC","Palatino Linotype",Georgia,serif;
+  --font-body:"Alegreya Sans","Segoe UI",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{background:var(--bg)}
+body{margin:0;color:var(--ink);font-family:var(--font-body);font-size:16px;line-height:1.35;padding:20px max(16px,env(safe-area-inset-left,0px)) 60px}
+.wrap{max-width:1600px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+h1{font-family:var(--font-display);font-size:clamp(26px,4vw,36px);margin:0;line-height:1.1}
+h1 small{display:block;font-family:var(--font-body);font-size:15px;font-weight:500;color:var(--muted);letter-spacing:.06em;text-transform:uppercase;margin-bottom:4px}
+h2{font-family:var(--font-display);font-size:24px;margin:0}
+h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:4px 0 6px;font-weight:500}
+a{color:var(--gold)}
+.muted{color:var(--muted);font-size:14px}
+.main{display:grid;grid-template-columns:280px minmax(0,1fr);gap:14px;align-items:start}
+@media (max-width:1000px){.main{grid-template-columns:minmax(0,1fr)}}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:12px;min-width:0}
+.raidv{margin-bottom:12px}.raidv b{font-family:var(--font-display);font-size:18px;display:block;margin-bottom:4px}
+.lista{display:flex;justify-content:space-between;align-items:center;gap:6px;width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:4px;background:var(--bg);margin-bottom:4px;font:inherit;font-size:15px;color:var(--ink);cursor:pointer;text-align:left}
+.lista.sel{outline:2px solid var(--gold)}.lista small{color:var(--muted)}
+.nuova{background:none;border:0;color:var(--gold);font:inherit;font-size:14px;padding:2px 8px;cursor:pointer}
+.btn{background:var(--gold);color:#1a1400;border:0;border-radius:4px;padding:7px 13px;font:inherit;font-weight:700;font-size:15px;cursor:pointer}
+.btn.min{background:var(--panel-2);color:var(--ink);border:1px solid var(--line);font-weight:500}
+.btn.alt{background:transparent;color:var(--gold);border:1px solid var(--gold)}
+.btn.via{background:transparent;color:var(--bad);border:1px solid var(--line);font-weight:500}
+.btn:disabled{opacity:.45;cursor:default}
+select,input[type=text],input[type=number]{font:inherit;font-size:15px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:5px 8px}
+.testa{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.testa .nome{font-family:var(--font-display);font-size:22px;background:transparent;border:1px solid transparent;color:var(--ink);padding:2px 6px;min-width:0;width:auto;max-width:360px}
+.testa .nome:hover,.testa .nome:focus{border-color:var(--line)}
+.testa .rd{font-family:var(--font-display);font-size:22px}
+.testa .sp{margin-right:auto}
+.costo{display:flex;gap:18px;flex-wrap:wrap;font-size:15px;color:var(--muted);margin:0 0 10px}.costo b{color:var(--ink);font-weight:700}
+.corpo{display:grid;grid-template-columns:230px minmax(0,1fr);gap:12px}
+@media (max-width:760px){.corpo{grid-template-columns:minmax(0,1fr)}}
+.cls button{display:flex;justify-content:space-between;width:100%;font:inherit;cursor:pointer;text-align:left;border:0;background:none;color:var(--ink)}
+.cls .c{padding:5px 8px;border-left:4px solid var(--cc);border-radius:4px;margin-bottom:3px;background:color-mix(in srgb,var(--cc) 12%,transparent);font-weight:700;color:var(--cc);font-size:15px}
+.cls .s{padding:3px 8px 3px 22px;font-size:14px;border-radius:4px}
+.cls small{color:var(--muted);font-weight:500}
+.cls .on{outline:2px solid var(--gold)}
+.blk{display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap}.blk h4{margin:0;font-size:19px;margin-right:auto}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{font-size:12px;font-weight:500;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);text-align:left;padding:4px 6px;border-bottom:1px solid var(--line)}
+td{padding:5px 6px;border-bottom:1px solid #1e2632;vertical-align:middle}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.it{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.it img{width:26px;height:26px;border-radius:3px;border:1px solid #000;flex:none}
+.it a{color:#fff;text-decoration:none}.it a:hover{text-decoration:underline}
+.it .o{color:var(--muted);font-size:13px}
+.it .xalt{background:none;border:0;color:var(--muted);cursor:pointer;font-size:13px;padding:0 2px}
+.it .piu{background:none;border:0;color:var(--muted);cursor:pointer;font:inherit;font-size:13px}
+.it .piu:hover{color:var(--gold)}
+.qta{width:58px;text-align:center}
+.tg{display:inline-flex;border:1px solid var(--line);border-radius:4px;overflow:hidden;font-size:13px}
+.tg button{padding:3px 8px;color:var(--muted);background:none;border:0;font:inherit;cursor:pointer}
+.tg .a{background:var(--gold);color:#1a1400;font-weight:700}.tg .b{background:#2a3442;color:var(--ink);font-weight:700}
+.g{color:#ffd700}.s2{color:#c7c7cf}.cu{color:#eda55f}.na{color:var(--muted);font-size:13px}
+.ered td{color:var(--muted)}.ered a{color:var(--muted)!important}.ered img{opacity:.55}
+.tagx{font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:3px;padding:0 5px}
+.x{background:none;border:0;color:var(--muted);font-size:16px;cursor:pointer}.x:hover{color:var(--bad)}
+.cerca{position:relative;margin-top:8px}
+.cerca input{width:100%;border-style:dashed}
+.menu{position:absolute;z-index:5;left:0;right:0;top:calc(100% + 3px);background:var(--panel);border:1px solid var(--line);border-radius:6px;max-height:320px;overflow:auto;box-shadow:0 8px 20px rgba(0,0,0,.5)}
+.menu button{display:flex;align-items:center;gap:8px;width:100%;padding:5px 8px;border:0;background:none;color:var(--ink);font:inherit;font-size:15px;cursor:pointer;text-align:left}
+.menu button:hover,.menu button.hl{background:var(--panel-2)}
+.menu img{width:22px;height:22px;border-radius:3px}
+.menu .p{margin-left:auto;font-size:13px}
+.piede{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:10px;font-size:13px;color:var(--muted)}
+.esito{font-size:15px;min-height:20px}.esito.ok{color:var(--ok)}.esito.ko{color:var(--bad)}
+.vuoto{color:var(--muted);padding:20px 4px}
+dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;max-width:760px;width:92vw}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+dialog textarea{width:100%;min-height:140px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:4px;font:12px ui-monospace,Consolas,monospace;padding:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1><small>Raid Ethereum · consumabili (solo officer)</small>Consumabili obbligatori</h1>
+  <p class="muted" id="sotto">Caricamento...</p>
+  <div class="main" id="main" hidden>
+    <div class="box" id="raidBox"></div>
+    <div class="box" id="lista"></div>
+  </div>
+</div>
+<dialog id="dlg">
+  <h2>Stringa per ERT</h2>
+  <p class="muted" style="margin:8px 0">Dentro ci sono <b>tutte</b> le liste salvate. In gioco: <b>/ert</b> → scheda <b>Consumabili</b> → incolla nella casella e premi Importa. ERT la passa da solo agli altri officer e a chi ha ERT in gilda.</p>
+  <textarea id="dlgTxt" readonly></textarea>
+  <p style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px"><button class="btn" id="dlgCopia" type="button">Copia</button><button class="btn min" type="button" onclick="this.closest('dialog').close()">Chiudi</button></p>
+</dialog>
+<script src="../dati.js"></script>
+<script>
+const R = window.RAID;
+const h = new URLSearchParams(location.hash.slice(1));
+const token = h.get("t") || "", G = (h.get("g") || "").replace(/\D/g, "");
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const ICO = n => `https://wow.zamimg.com/images/wow/icons/medium/${(n || "inv_misc_questionmark").toLowerCase()}.jpg`;
+const WH = id => `https://www.wowhead.com/classic/item=${id}`;
+const TUTTI = "*", TUTTI_NOME = "All classes";
+
+// oggetti che non si vendono all'asta (legati quando li raccogli) ma si usano in raid
+const EXTRA = [[12662, "Demonic Rune", "inv_misc_rune_04"], [20749, "Brilliant Wizard Oil", "inv_potion_105"], [20748, "Brilliant Mana Oil", "inv_potion_100"],
+  [20750, "Wizard Oil", "inv_potion_104"], [20747, "Lesser Mana Oil", "inv_potion_101"], [12451, "Juju Power", "inv_misc_monsterscales_11"], [12460, "Juju Might", "inv_misc_monsterscales_07"],
+  [12450, "Juju Flurry", "inv_misc_monsterscales_17"], [12455, "Juju Ember", "inv_misc_monsterscales_15"], [12457, "Juju Chill", "inv_misc_monsterscales_09"],
+  [21023, "Dirge's Kickin' Chimaerok Chops", "inv_misc_food_65"], [13810, "Blessed Sunfruit", "inv_misc_food_41"], [13813, "Blessed Sunfruit Juice", "inv_drink_16"]];
+let CAT = new Map(); // id -> { n, ic, p (rame, o null), asta }
+let PREZZI_TS = 0;
+for (const [id, n, ic] of EXTRA) CAT.set(id, { n, ic, p: null });
+
+let DATI = { v: 0, liste: [] }, SCELTA = null, CHIAVE = TUTTI, LOCALI = new Map(), sporco = new Set();
+const liste = () => { const m = new Map(DATI.liste.map(l => [l.id, l])); for (const [id, l] of LOCALI) m.set(id, l); return [...m.values()]; };
+const listaSel = () => liste().find(l => l.id === SCELTA) || null;
+const nomeRaid = k => (R.RAID.find(r => r.id === k) || { nome: k }).nome;
+const nomeChiave = k => k === TUTTI ? TUTTI_NOME : k.includes(":") ? `${R.CLASSI[k.split(":")[0]].nome} · ${(R.specPer[k] || { nome: k }).nome}` : R.CLASSI[k].nome;
+const colChiave = k => k === TUTTI ? "#e9e3d2" : R.CLASSI[k.split(":")[0]].colore;
+const copia = o => JSON.parse(JSON.stringify(o));
+
+// ---------- prezzi
+function soldi(c) {
+  if (c == null) return `<span class="na" title="Non in vendita all'asta">—</span>`;
+  c = Math.round(c);
+  const g = Math.floor(c / 10000), s = Math.floor(c / 100) % 100, r = c % 100;
+  const p = [];
+  if (g) p.push(`<span class="g">${g}g</span>`);
+  if (s || (g && r)) p.push(`<span class="s2">${s}s</span>`);
+  if (!g && (r || !s)) p.push(`<span class="cu">${r}c</span>`);
+  return p.join(" ");
+}
+// prezzo di una riga: l'alternativa piu' economica tra quelle in vendita
+const prezzoRiga = x => { const p = x.i.map(id => (CAT.get(id) || {}).p).filter(v => v != null); return p.length ? Math.min(...p) : null; };
+async function caricaPrezzi() {
+  try {
+    const r = await fetch("https://umbralmarket.com/api/forever/v1/items?region=eu&set=B&faction=horde");
+    const d = await r.json();
+    const f = Object.fromEntries(d.fields.map((k, i) => [k, i]));
+    for (const row of d.rows) {
+      if (row[f.cls] !== 0) continue;
+      CAT.set(row[f.id], { n: row[f.name], ic: row[f.icon], p: row[f.mkt] ?? row[f.minp] ?? null, asta: true });
+    }
+    PREZZI_TS = d.scanned || d.ts || 0;
+  } catch (e) { PREZZI_TS = -1; }
+  disegna();
+}
+
+// ---------- righe di una classe/spec (con l'eredita')
+const padri = k => k === TUTTI ? [] : k.includes(":") ? [TUTTI, k.split(":")[0]] : [TUTTI];
+function costoPersona(l, k, anche) {
+  let t = 0;
+  for (const c of [...padri(k), k]) for (const x of (l.voci[c] || [])) if (x.o || anche) t += (prezzoRiga(x) || 0) * x.q;
+  return t;
+}
+function costi(l) {
+  // totale della lista: ogni riga una volta, quantita' x prezzo
+  let ob = 0, co = 0;
+  for (const righe of Object.values(l.voci)) for (const x of righe) { const v = (prezzoRiga(x) || 0) * x.q; if (x.o) ob += v; else co += v; }
+  let max = null;
+  for (const s of R.SPEC) { const v = costoPersona(l, s.chiave); if (!max || v > max.v) max = { k: s.chiave, v }; }
+  return { ob, co, max };
+}
+
+// ---------- disegno
+function disegna() {
+  const tutte = liste();
+  let h = "<h3>Raid e liste</h3>";
+  for (const rd of R.RAID) {
+    h += `<div class="raidv"><b>${esc(rd.nome)}</b>`;
+    for (const l of tutte.filter(x => x.raid === rd.id)) {
+      const nota = sporco.has(l.id) ? "da salvare" : !DATI.liste.some(x => x.id === l.id) ? "nuova" : "";
+      h += `<button class="lista ${l.id === SCELTA ? "sel" : ""}" type="button" data-lista="${esc(l.id)}"><span>${esc(l.nome)}</span><small>${nota}</small></button>`;
+    }
+    h += `<button class="nuova" type="button" data-nuova="${rd.id}">+ nuova lista</button></div>`;
+  }
+  $("raidBox").innerHTML = h;
+  const l = listaSel();
+  if (!l) { $("lista").innerHTML = `<p class="vuoto">Scegli una lista a sinistra, o creane una nuova con <b>+ nuova lista</b> sotto il raid.</p><p class="esito" id="esito"></p>`; return; }
+  const c = costi(l);
+  const altre = tutte.filter(x => x.id !== l.id);
+  let o = `<div class="testa"><span class="rd">${esc(nomeRaid(l.raid))} ·</span><input class="nome" id="nomeLista" type="text" maxlength="40" value="${esc(l.nome)}" title="Nome della lista (clicca per cambiarlo)"><span class="sp"></span>
+    <select id="copiaLista"><option value="">Copia tutta la lista da…</option>${altre.map(x => `<option value="${esc(x.id)}">${esc(nomeRaid(x.raid))} · ${esc(x.nome)}</option>`).join("")}</select>
+    <button class="btn via" type="button" id="cancLista">Cancella lista</button>
+    <button class="btn alt" type="button" id="stringa">Stringa per ERT</button>
+    <button class="btn" type="button" id="salva">Salva lista</button></div>
+    <div class="costo"><span>Totale lista (obbligatori, tutte le classi): <b>${soldi(c.ob)}</b></span>${c.max && c.max.v ? `<span>Più costosa: <b>${esc(nomeChiave(c.max.k))}</b> ${soldi(c.max.v)} a persona</span>` : ""}<span>Consigliati in più: ${soldi(c.co)}</span></div>
+    <div class="corpo"><div class="cls">`;
+  const conta = k => (l.voci[k] || []).length;
+  o += `<button type="button" class="c ${CHIAVE === TUTTI ? "on" : ""}" style="--cc:${colChiave(TUTTI)}" data-k="${TUTTI}"><span>${TUTTI_NOME}</span><small>${conta(TUTTI) || ""}</small></button>`;
+  for (const [cl, info] of Object.entries(R.CLASSI)) {
+    o += `<button type="button" class="c ${CHIAVE === cl ? "on" : ""}" style="--cc:${info.colore}" data-k="${cl}"><span>${esc(info.nome)}</span><small>${conta(cl) || ""}</small></button>`;
+    if (CHIAVE.split(":")[0] === cl) for (const s of R.SPEC.filter(x => x.classe === cl))
+      o += `<button type="button" class="s ${CHIAVE === s.chiave ? "on" : ""}" data-k="${s.chiave}"><span>${esc(s.nome)}</span><small>${conta(s.chiave) ? "+" + conta(s.chiave) : ""}</small></button>`;
+  }
+  o += `</div><div>`;
+  // copia di una classe/spec da qualsiasi lista (anche da un'altra classe di questa)
+  const fonti = [];
+  for (const x of tutte) for (const k of Object.keys(x.voci)) if ((x.voci[k] || []).length && !(x.id === l.id && k === CHIAVE)) fonti.push({ v: `${x.id}|${k}`, t: `${nomeRaid(x.raid)} · ${x.nome} — ${nomeChiave(k)}` });
+  const tipo = CHIAVE === TUTTI ? "lista" : CHIAVE.includes(":") ? "spec" : "classe";
+  o += `<div class="blk"><h4 style="color:${colChiave(CHIAVE)}">${esc(nomeChiave(CHIAVE))}</h4>
+    <select id="copiaChiave"><option value="">Copia questa ${tipo === "lista" ? "parte" : tipo} da…</option>${fonti.map(f => `<option value="${esc(f.v)}">${esc(f.t)}</option>`).join("")}</select>
+    ${DATI.liste.some(x => x.id === l.id) && CHIAVE !== TUTTI ? `<button class="btn min" type="button" id="salvaChiave">Salva solo questa ${tipo}</button>` : ""}</div>
+    <table><tr><th>Consumabile</th><th style="width:76px">Qtà</th><th style="width:210px">Tipo</th><th class="n" style="width:96px">Prezzo</th><th class="n" style="width:104px">Totale</th><th style="width:26px"></th></tr>`;
+  const cella = (x, j) => x.i.map((id, n) => `${n ? `<span class="o">o</span>` : ""}<img src="${ICO(x.ic[n])}" alt=""><a href="${WH(id)}" target="_blank" rel="noopener">${esc(x.n[n] || "Oggetto " + id)}</a>${j != null && x.i.length > 1 ? `<button class="xalt" type="button" data-xalt="${j},${n}" title="Togli questa alternativa">×</button>` : ""}`).join("");
+  for (const p of padri(CHIAVE)) for (const x of (l.voci[p] || []))
+    o += `<tr class="ered"><td><div class="it">${cella(x)}<span class="tagx">da ${esc(nomeChiave(p))}</span></div></td><td class="n">${x.q}</td><td>${x.o ? "obbligatorio" : "consigliato"}</td><td class="n">${soldi(prezzoRiga(x))}</td><td class="n">${soldi(prezzoRiga(x) == null ? null : prezzoRiga(x) * x.q)}</td><td></td></tr>`;
+  (l.voci[CHIAVE] || []).forEach((x, j) => {
+    const pr = prezzoRiga(x);
+    o += `<tr><td><div class="it">${cella(x, j)}${x.i.length < 4 ? `<button class="piu" type="button" data-alt="${j}">+ alternativa</button>` : ""}</div></td>
+      <td><input class="qta" type="number" min="1" max="200" value="${x.q}" data-q="${j}"></td>
+      <td><span class="tg"><button type="button" class="${x.o ? "a" : ""}" data-o="${j},1">obbligatorio</button><button type="button" class="${x.o ? "" : "b"}" data-o="${j},0">consigliato</button></span></td>
+      <td class="n">${soldi(pr)}</td><td class="n">${soldi(pr == null ? null : pr * x.q)}</td><td><button class="x" type="button" data-via="${j}" title="Togli">✕</button></td></tr>`;
+  });
+  if (!padri(CHIAVE).some(p => (l.voci[p] || []).length) && !(l.voci[CHIAVE] || []).length) o += `<tr><td colspan="6" class="muted">Ancora niente: aggiungi un consumabile qui sotto.</td></tr>`;
+  o += `</table>
+    <div class="cerca"><input type="text" id="cerca" placeholder="${ALT != null ? "Alternativa: scrivi il nome o incolla il link di Wowhead (Esc per annullare)" : "Aggiungi consumabile: scrivi il nome (es. Mageblood) o incolla il link di Wowhead"}" autocomplete="off"><div class="menu" id="menu" hidden></div></div>
+    <div class="piede"><span>${CHIAVE === TUTTI ? "Per ogni persona" : esc(nomeChiave(CHIAVE)) + " a persona"}: <b style="color:var(--ink)">obbligatori ${soldi(costoPersona(l, CHIAVE))}</b> · con i consigliati ${soldi(costoPersona(l, CHIAVE, true))}</span>
+      <span>Prezzi: asta Orda EU PvE · ${PREZZI_TS > 0 ? "aggiornati alle " + new Date(PREZZI_TS * 1000).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }) : PREZZI_TS < 0 ? "non disponibili ora" : "caricamento..."} · <a href="https://umbralmarket.com/forever" target="_blank" rel="noopener">Data by Umbral Market</a></span></div>
+    <p class="esito" id="esito"></p></div></div>`;
+  $("lista").innerHTML = o;
+  if (ALT != null) $("cerca").focus();
+}
+
+// ---------- ricerca oggetti
+let ALT = null, risultati = [], hl = 0;
+function trova(q) {
+  q = q.trim();
+  const wh = q.match(/item=(\d+)(?:\/([\w-]+))?/i) || q.match(/^(\d{3,6})$/);
+  if (wh) {
+    const id = +wh[1], c = CAT.get(id);
+    const n = c ? c.n : (wh[2] || "").split("-").map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(" ") || "Oggetto " + id;
+    return [{ id, n, ic: c ? c.ic : "", p: c ? c.p : null }];
+  }
+  if (q.length < 2) return [];
+  const ql = q.toLowerCase(), out = [];
+  for (const [id, c] of CAT) if (c.n.toLowerCase().includes(ql)) out.push({ id, ...c });
+  out.sort((a, b) => (a.n.toLowerCase().startsWith(ql) ? 0 : 1) - (b.n.toLowerCase().startsWith(ql) ? 0 : 1) || a.n.localeCompare(b.n));
+  return out.slice(0, 30);
+}
+function mostraMenu() {
+  const m = $("menu");
+  if (!risultati.length) { m.hidden = true; return; }
+  m.innerHTML = risultati.map((x, n) => `<button type="button" class="${n === hl ? "hl" : ""}" data-pick="${n}"><img src="${ICO(x.ic)}" alt="">${esc(x.n)}<span class="p">${soldi(x.p)}</span></button>`).join("");
+  m.hidden = false;
+}
+function scegli(x) {
+  const l = listaSel(); if (!l) return;
+  const righe = l.voci[CHIAVE] = l.voci[CHIAVE] || [];
+  if (ALT != null && righe[ALT]) { const r = righe[ALT]; if (!r.i.includes(x.id)) { r.i.push(x.id); r.n.push(x.n); r.ic.push(x.ic || ""); } }
+  else righe.push({ i: [x.id], n: [x.n], ic: [x.ic || ""], q: 1, o: 1 });
+  ALT = null; segna(l); disegna(); $("cerca").focus();
+}
+function segna(l) { sporco.add(l.id); if (!LOCALI.has(l.id)) LOCALI.set(l.id, l); }
+
+document.addEventListener("input", e => {
+  if (e.target.id === "cerca") { risultati = trova(e.target.value); hl = 0; mostraMenu(); }
+  if (e.target.dataset.q != null) { const l = listaSel(); l.voci[CHIAVE][+e.target.dataset.q].q = Math.max(1, Math.min(200, parseInt(e.target.value, 10) || 1)); segna(l); }
+  if (e.target.id === "nomeLista") { const l = listaSel(); l.nome = e.target.value.slice(0, 40); segna(l); }
+});
+document.addEventListener("change", e => {
+  if (e.target.dataset.q != null || e.target.id === "nomeLista") { disegna(); return; }
+  const l = listaSel();
+  if (e.target.id === "copiaLista" && e.target.value) {
+    const da = liste().find(x => x.id === e.target.value);
+    if (da && confirm(`Sostituire tutto il contenuto di "${l.nome}" con "${nomeRaid(da.raid)} · ${da.nome}"?`)) { l.voci = copia(da.voci); segna(l); }
+    disegna();
+  }
+  if (e.target.id === "copiaChiave" && e.target.value) {
+    const [id, k] = e.target.value.split("|"), da = liste().find(x => x.id === id);
+    if (da && (!(l.voci[CHIAVE] || []).length || confirm(`Sostituire ${nomeChiave(CHIAVE)} con ${nomeChiave(k)} di "${da.nome}"?`))) { l.voci[CHIAVE] = copia(da.voci[k] || []); segna(l); }
+    disegna();
+  }
+});
+document.addEventListener("keydown", e => {
+  if (e.target.id !== "cerca") return;
+  if (e.key === "ArrowDown") { hl = Math.min(hl + 1, risultati.length - 1); mostraMenu(); e.preventDefault(); }
+  else if (e.key === "ArrowUp") { hl = Math.max(hl - 1, 0); mostraMenu(); e.preventDefault(); }
+  else if (e.key === "Enter" && risultati[hl]) { scegli(risultati[hl]); e.preventDefault(); }
+  else if (e.key === "Escape") { ALT = null; risultati = []; disegna(); }
+});
+document.addEventListener("click", async e => {
+  const t = e.target.closest("button"); if (!t) { if (!e.target.closest(".cerca")) { const m = $("menu"); if (m) m.hidden = true; } return; }
+  const l = listaSel();
+  if (t.dataset.pick != null) return scegli(risultati[+t.dataset.pick]);
+  if (t.dataset.lista) { SCELTA = t.dataset.lista; CHIAVE = TUTTI; ALT = null; return disegna(); }
+  if (t.dataset.nuova) {
+    const id = Math.random().toString(36).slice(2, 8), quante = liste().filter(x => x.raid === t.dataset.nuova).length;
+    const n = { id, raid: t.dataset.nuova, nome: quante ? "Lista " + (quante + 1) : "Standard", voci: {} };
+    LOCALI.set(id, n); sporco.add(id); SCELTA = id; CHIAVE = TUTTI; return disegna();
+  }
+  if (t.dataset.k) { CHIAVE = t.dataset.k; ALT = null; return disegna(); }
+  if (t.dataset.alt != null) { ALT = +t.dataset.alt; return disegna(); }
+  if (t.dataset.xalt) { const [j, n] = t.dataset.xalt.split(",").map(Number), r = l.voci[CHIAVE][j]; for (const k of ["i", "n", "ic"]) r[k].splice(n, 1); segna(l); return disegna(); }
+  if (t.dataset.o) { const [j, v] = t.dataset.o.split(",").map(Number); l.voci[CHIAVE][j].o = v; segna(l); return disegna(); }
+  if (t.dataset.via != null) { l.voci[CHIAVE].splice(+t.dataset.via, 1); if (!l.voci[CHIAVE].length) delete l.voci[CHIAVE]; segna(l); return disegna(); }
+  if (t.id === "salva") return salva(l);
+  if (t.id === "salvaChiave") return salva(l, CHIAVE);
+  if (t.id === "cancLista") {
+    if (!confirm(`Cancellare la lista "${l.nome}" di ${nomeRaid(l.raid)}? Chi la usa nel composer resta senza lista.`)) return;
+    if (!DATI.liste.some(x => x.id === l.id)) { LOCALI.delete(l.id); sporco.delete(l.id); SCELTA = null; return disegna(); }
+    return manda({ cancella: l.id }, () => { LOCALI.delete(l.id); sporco.delete(l.id); SCELTA = null; }, "Lista cancellata.");
+  }
+  if (t.id === "stringa") {
+    if (sporco.size) { esito("Prima salva le liste modificate: nella stringa vanno solo quelle salvate.", false); return; }
+    $("dlgTxt").value = stringaERT(); $("dlgCopia").textContent = "Copia"; $("dlg").showModal(); return;
+  }
+});
+$("dlgCopia").onclick = () => { const t = $("dlgTxt"); navigator.clipboard.writeText(t.value).then(() => { $("dlgCopia").textContent = "Copiata"; }, () => t.select()); };
+
+// ---------- stringa per ERT: ERTC1@versione{id#raid#nome#CHIAVE=id/id.q.o,id.q.o;CHIAVE2=...}{...}
+function stringaERT() {
+  const pulito = s => String(s).replace(/[#{}@=;,|~^]/g, " ");
+  return `ERTC1@${Math.floor(DATI.v / 1000)}` + DATI.liste.map(l => `{${l.id}#${l.raid}#${pulito(l.nome)}#` +
+    Object.entries(l.voci).map(([k, righe]) => `${k}=` + righe.map(x => `${x.i.join("/")}.${x.q}.${x.o ? 1 : 0}`).join(",")).join(";") + "}").join("");
+}
+
+// ---------- salvataggio
+function esito(t, ok) { const e = $("esito"); if (e) { e.textContent = t; e.className = "esito " + (ok ? "ok" : "ko"); } }
+async function manda(corpo, dopo, testo) {
+  try {
+    const r = await fetch(R.RELAY + "/raid/consumabili", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ t: token, g: G, ...corpo }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.errore || "errore " + r.status);
+    DATI = { v: d.v, liste: d.liste };
+    dopo && dopo();
+    disegna(); esito(testo + " Per portarla in gioco: Stringa per ERT.", true);
+  } catch (err) { esito("Non salvato: " + err.message, false); }
+}
+function salva(l, solo) {
+  const locale = copia(l), ordina = v => JSON.stringify(Object.keys(v).sort().map(k => [k, v[k]]));
+  manda({ lista: l, ...(solo ? { solo } : {}) }, () => {
+    // salvata solo una classe/spec: se nel resto della lista ci sono altre modifiche, restano sulla pagina da salvare
+    const vera = DATI.liste.find(x => x.id === l.id);
+    if (solo && vera && (ordina(locale.voci) !== ordina(vera.voci) || locale.nome !== vera.nome)) { LOCALI.set(l.id, locale); return; }
+    LOCALI.delete(l.id); sporco.delete(l.id);
+  }, solo ? `Salvata solo ${nomeChiave(solo)}.` : "Lista salvata.");
+}
+window.addEventListener("beforeunload", e => { if (sporco.size) { e.preventDefault(); e.returnValue = ""; } });
+
+(async () => {
+  if (!token || !G) { $("sotto").innerHTML = "Apri la pagina dal bottone che ti manda il bot con <b>/consumabili</b> su Discord (solo officer)."; return; }
+  try {
+    const r = await fetch(`${R.RELAY}/raid/consumabili?t=${encodeURIComponent(token)}&g=${G}`);
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.errore || "errore " + r.status);
+    DATI = { v: d.v || 0, liste: d.liste || [] };
+    $("sotto").textContent = "Per ogni raid una o più liste: il raid leader sceglie quale usare nel composer. Quello che metti in All classes vale per tutti, quello della classe per tutta la classe, la spec aggiunge il suo. Le alternative si sommano nella quantità.";
+    $("main").hidden = false;
+    disegna();
+    caricaPrezzi();
+  } catch (err) { $("sotto").textContent = "Non riesco ad aprire le liste: " + err.message; }
+})();
+</script>
+</body>
+
+</html>

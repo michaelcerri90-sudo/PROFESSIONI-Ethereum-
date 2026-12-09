@@ -399,8 +399,12 @@ function disegnaBoard() {
     const delGiorno = (EV.raids || []).map(x => ({ v: "k:" + x.k, t: `${x.raidNome} (${x.taglia})${multi ? " · " + oraIt(x.ts) : ""}`, s: rd && rd.k === x.k }));
     const altri = RAID_ORD.filter(x => !(EV.raids || []).some(y => y.raid === x.id)).map(x => ({ v: "id:" + x.id, t: `${x.nome} (${x.taglia})`, s: rd && rd.k === "~" + x.id }));
     const scegli = `<select class="perraid" data-perraid="${r}" title="Che raid e' questa tabella">${[...delGiorno, ...altri].map(o => `<option value="${o.v}" ${o.s ? "selected" : ""}>${esc(o.t)}</option>`).join("")}</select>`;
+    // lista dei consumabili (pagina /consumabili degli officer): se per questo raid ce n'e' una sola, e' gia' scelta
+    const listeCons = (EV.consumabili || []).filter(x => rd && x.raid === rd.raid);
+    if (listeCons.length === 1 && raid.cons === undefined) raid.cons = listeCons[0].id;
+    const consSel = listeCons.length ? `<label class="ref" title="Lista dei consumabili che ERT controlla in gioco">Consumabili <select class="perraid" data-cons="${r}"><option value="">nessuna</option>${listeCons.map(x => `<option value="${esc(x.id)}" ${raid.cons === x.id ? "selected" : ""}>${esc(x.nome)}</option>`).join("")}</select></label>` : "";
     html += `<div class="raid"><header><h2>${scegli}</h2>
-      ${sceltaReferenti(raid, r)}
+      ${sceltaReferenti(raid, r)}${consSel}
       <div class="conta"><span>Tank <b>${ruoli.T}</b></span><span>Healer <b>${ruoli.H}</b></span><span>DPS <b>${ruoli.D}</b></span><span>Totale <b>${membri.length}/${raid.taglia}</b></span></div>
       <span><button class="btn min" type="button" data-addon="${r}" title="Riga da incollare nell'addon ERT in gioco">Per l'addon</button> <button class="btn min" type="button" data-delraid="${r}">Togli raid</button></span></header><div class="gruppi">`;
     raid.gruppi.forEach((g, gi) => {
@@ -441,6 +445,8 @@ function origine(el) {
   return null;
 }
 document.addEventListener("change", e => {
+  const cs = e.target.closest("[data-cons]");
+  if (cs) { comp.raids[+cs.dataset.cons].cons = cs.value; sporco = true; return; }
   const pr = e.target.closest("[data-perraid]");
   if (pr) {
     const t = comp.raids[+pr.dataset.perraid], [tipo, v] = pr.value.split(":");
@@ -560,7 +566,9 @@ function mostraAddon(r) {
   const nome = u => iscritto(u).nome.replace(/[|;,+=]/g, "");
   const campo = Object.entries(raid.campo.porta).map(([u, l]) => `${nome(u)}=${l.map(id => R.CAMPO.find(c => c.id === id).nome).join("+")}`).join(",");
   const riga = ["RE1", `${EV.id}-${r + 1}`, `${rd.raidNome}${stessi ? " " + (r + 1) : ""}`, rd.ts, ritrovo, ref,
-    raid.gruppi.map(nomi).join(";"), nomi(raid.panca || [])].concat(campo ? [campo] : []).join("|");
+    raid.gruppi.map(nomi).join(";"), nomi(raid.panca || [])].concat(raid.cons ? [campo, raid.cons,
+      raid.gruppi.flat().concat(raid.panca || []).filter(Boolean).map(u => `${nome(u)}=${String(specDi(u, r) || iscritto(u).classe || "").replace(/[|;,=+]/g, "")}`).join(",")]
+      : campo ? [campo] : []).join("|");
   $("addonTxt").value = riga;
   $("dlgAddon").showModal();
 }
