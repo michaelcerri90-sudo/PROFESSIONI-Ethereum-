@@ -35,13 +35,18 @@ input[type=text],select{font:inherit;font-size:15px;color:var(--ink);background:
 .barra{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .esito{padding:10px 12px;border-radius:4px;border:1px solid var(--line);background:var(--panel)}
 .esito.ok{border-color:var(--ok)} .esito.bad{border-color:var(--bad);color:var(--bad)}
+.prof{grid-column:1/-1;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.prof .t{font-size:13px;color:var(--muted);margin-right:4px}
+.tg{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:4px;padding:5px 10px;font:inherit;font-size:14px;color:var(--ink);background:var(--bg);cursor:pointer}
+.tg.on{border-color:var(--gold);background:var(--gold-soft)}
+.tg img{width:20px;height:20px;border-radius:2px}
 :focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 </style>
 
 <div class="wrap">
   <h1><small>Raid Ethereum · WoW: Forever</small>I miei personaggi</h1>
   <p class="muted" id="saluto">Caricamento...</p>
-  <p class="muted">Per ogni personaggio scegli la spec principale e, se sei pronto anche per un altro ruolo, una spec secondaria. Il <b>main</b> e' quello con cui ti iscrivi premendo Iscriviti (poi nel raid puoi scegliere un altro personaggio). Se hai una spec secondaria, quando ti iscrivi sei segnato con tutte e due (la principale decide se stai tra tank/healer o tra i DPS); le cambi anche dal messaggio del raid (Cambia personaggio o spec), e quello che scegli li resta salvato qui.</p>
+  <p class="muted">Per ogni personaggio scegli la spec principale, le professioni (servono per i buff del campo: chi puo' portarli viene avvisato) e, se sei pronto anche per un altro ruolo, una spec secondaria. Il <b>main</b> e' quello con cui ti iscrivi premendo Iscriviti (poi nel raid puoi scegliere un altro personaggio). Se hai una spec secondaria, quando ti iscrivi sei segnato con tutte e due (la principale decide se stai tra tank/healer o tra i DPS); le cambi anche dal messaggio del raid (Cambia personaggio o spec), e quello che scegli li resta salvato qui.</p>
   <div id="lista"></div>
   <div class="barra">
     <button class="btn alt" type="button" id="aggiungi">+ Aggiungi personaggio</button>
@@ -63,6 +68,9 @@ const opzioniSpec = (classe, scelta, vuota) =>
   (vuota ? `<option value="">${vuota}</option>` : "") +
   R.SPEC.filter(s => s.classe === classe).map(s => `<option value="${s.chiave}" ${s.chiave === scelta ? "selected" : ""}>${esc(s.nome)} · ${R.RUOLI[s.ruolo]}</option>`).join("");
 
+// professioni primarie: due tendine, la stessa professione non si sceglie due volte
+const opzioniProf = (c, i) => `<option value="">nessuna</option>` + R.PRIMARIE.filter(p => p === (c.prof || [])[i] || p !== (c.prof || [])[1 - i])
+  .map(p => `<option ${p === (c.prof || [])[i] ? "selected" : ""}>${esc(p)}</option>`).join("");
 function disegna() {
   if (!chars.length) { $("lista").innerHTML = `<p class="muted">Nessun personaggio: aggiungine uno.</p>`; return; }
   $("lista").innerHTML = chars.map((c, n) => `
@@ -71,6 +79,9 @@ function disegna() {
       <label>Classe<select data-k="classe"><option value="">Scegli...</option>${Object.entries(R.CLASSI).map(([k, v]) => `<option value="${k}" ${k === c.classe ? "selected" : ""}>${v.nome}</option>`).join("")}</select></label>
       <label>Spec principale<select data-k="spec" ${c.classe ? "" : "disabled"}>${c.classe ? opzioniSpec(c.classe, c.spec, "Scegli...") : "<option>prima la classe</option>"}</select></label>
       <label>Spec secondaria<select data-k="off" ${c.classe ? "" : "disabled"}>${c.classe ? opzioniSpec(c.classe, c.off, "nessuna") : "<option>-</option>"}</select></label>
+      <label>Professione 1<select data-p="0">${opzioniProf(c, 0)}</select></label>
+      <label>Professione 2<select data-p="1">${opzioniProf(c, 1)}</select></label>
+      <div class="prof"><span class="t">Secondarie</span>${R.SECONDARIE.map(p => `<button type="button" class="tg${(c.sec || []).includes(p) ? " on" : ""}" data-sec="${esc(p)}" aria-pressed="${(c.sec || []).includes(p)}"><img src="${R.ICO(R.PROF_ICONA[p])}" alt="">${esc(p)}</button>`).join("")}</div>
       <div class="azioni">
         <label class="def"><input type="radio" name="def" data-k="def" ${c.def ? "checked" : ""}> main</label>
         <button class="btn via" type="button" data-via="${n}">Togli</button>
@@ -81,12 +92,15 @@ function disegna() {
 document.addEventListener("input", e => {
   const box = e.target.closest(".pg"); if (!box) return;
   const c = chars[+box.dataset.n], k = e.target.dataset.k;
+  if (e.target.dataset.p != null) { c.prof = [...(c.prof || ["", ""])]; c.prof[+e.target.dataset.p] = e.target.value; disegna(); return; }
   if (k === "def") { chars.forEach(x => x.def = false); c.def = true; return; }
   c[k] = e.target.type === "checkbox" ? e.target.checked : e.target.value;
   if (k === "off") { if (!c.off) c.doppia = false; disegna(); }
   if (k === "classe") { c.spec = ""; c.off = ""; c.doppia = false; disegna(); }
 });
 document.addEventListener("click", e => {
+  const sc = e.target.closest("[data-sec]");
+  if (sc) { const c = chars[+sc.closest(".pg").dataset.n], p = sc.dataset.sec; c.sec = (c.sec || []).includes(p) ? c.sec.filter(x => x !== p) : [...(c.sec || []), p]; disegna(); return; }
   const v = e.target.closest("[data-via]");
   if (v) { chars.splice(+v.dataset.via, 1); if (chars.length && !chars.some(x => x.def)) chars[0].def = true; disegna(); }
 });

@@ -95,6 +95,23 @@ p{margin:0}
 .bi img{width:32px;height:32px;border-radius:3px;border:1px solid #000;display:block}
 .bi.no img{filter:grayscale(1) brightness(.45)}
 .bi em{position:absolute;right:-3px;bottom:-3px;font-style:normal;font-size:12px;background:#000;color:var(--gold);border-radius:3px;padding:0 2px}
+/* buff del campo: sotto il buff di raid che manca, l'oggetto della professione; il numero = quanti nel raid possono portarlo */
+.buff .riga.campo{margin-top:-2px}
+.buff .riga.campo span.l{color:#e8b04a}
+.cv{width:34px;height:28px;flex:none}
+.bi.cp img{width:26px;height:26px;margin:0 3px;border-color:#7a5a1e}
+.bi.cp.no img{border-color:#000}
+.bi.cp.no em{color:#ff6b5a}
+.bi.cp em{top:-4px;bottom:auto;right:-2px;font-size:11px}
+.bi.scegli{cursor:pointer}
+.bi.scegli img{outline:1.5px dashed var(--gold);outline-offset:1px}
+.blmenu{position:absolute;top:32px;right:0;z-index:20;width:290px;background:#0b0f15;border:1px solid var(--gold);border-radius:5px;padding:5px;display:flex;flex-direction:column;gap:2px}
+.blmenu button{display:flex;align-items:center;gap:8px;white-space:nowrap;background:none;border:0;border-radius:3px;color:var(--ink);font:inherit;font-size:14px;padding:4px 6px;cursor:pointer;text-align:left}
+.blmenu button:hover,.blmenu button.on{background:rgba(255,208,0,.14)}
+.blmenu button img{width:22px;height:22px;border:0;margin:0}
+.blmenu button span{margin-left:auto;color:var(--muted);font-size:12px}
+.chip .r2 .sep{width:1px;height:15px;background:var(--line);margin:0 5px;flex:none}
+.chip .r2 .cpi{outline:1px solid #7a5a1e}
 .panca{border:1px dashed var(--line);border-radius:6px;padding:8px;min-height:44px}
 .panca.over{border-color:var(--gold)}
 dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;max-width:560px;width:calc(100% - 32px)}
@@ -276,7 +293,9 @@ function chip(u, opzioni = {}) {
   const solo = multi && x.raids.length < EV.raids.length ? EV.raids.filter(r => x.raids.includes(r.k)).map(sigla).join("+") : "";
   const tag = [x.tardi ? `<span class="st tardi" title="Si e' iscritto dopo la chiusura delle iscrizioni: forse non era nella composizione fatta alla chiusura">dopo chiusura</span>` : "",
     solo ? `<span class="st" title="Segnato solo a questi raid">solo ${esc(solo)}</span>` : "", stato ? `<span class="st">${stato}</span>` : ""].join("");
-  const buff = R.buffDi(k).map(b => icona(b.icona, b.nome + (b.tipo === "gruppo" ? " (gruppo)" : ""))).join("");
+  const buffCl = R.buffDi(k).map(b => icona(b.icona, b.nome + (b.tipo === "gruppo" ? " (gruppo)" : ""))).join("");
+  const campo = campoDi(u).map(c => `<img class="ic cpi" src="${R.ICO(c.icona)}" alt="" title="${esc(`Buff del campo: ${c.nome} (${c.prof}), al posto di ${nomeSostituito(c)}`)}" loading="lazy">`).join("");
+  const buff = buffCl + (campo ? `<span class="sep"></span>${campo}` : "");
   return `<div class="${classi} pool" style="--c:${colore(u)}" draggable="true" data-u="${esc(u)}" title="${esc(x.discord || "")}">
     <div class="r1">${segno}${segnoPericolo([...new Set((EV.raids || []).filter(r => x.raids.includes(r.k)).flatMap(r => pericolo(u, r.raid) || []))].join(", ") ? [...new Set((EV.raids || []).filter(r => x.raids.includes(r.k)).flatMap(r => pericolo(u, r.raid) || []))] : null)}<span class="n">${esc(x.nome)}</span>${grado(u)}${ic(x.spec, k === x.spec ? " attiva" : "")}${x.alt ? ic(x.alt, k === x.alt ? " attiva" : "") : ""}<span class="tag">${tag}</span>${toggle}</div>
     ${buff ? `<div class="r2">${buff}</div>` : ""}</div>`;
@@ -317,6 +336,55 @@ function sceltaReferenti(raid, r) {
   return `<details class="refsel" data-refsel="${r}" title="Solo loro potranno usare inviti di massa e auto-invito nell'addon"><summary>Referenti: ${esc(raid.ref || "nessuno")}</summary><div class="menu">${voci}</div></details>`;
 }
 
+// ---------- buff del campo ----------
+// oggetti del campo che puo' portare (dalle professioni del personaggio)
+const campoDi = u => R.CAMPO.filter(c => (iscritto(u).prof || []).includes(c.prof));
+const nomeSostituito = c => c.bl ? "Blessing of " + c.bl : (R.BUFF.find(b => b.id === c.per) || {}).nome || c.per;
+const BL_BASE = ["bowl", "stone", "well"]; // Kings, Might, Wisdom
+// ordine dei blessing scelti per la tabella (il primo copre il primo blessing che manca, ecc.)
+const sceltaBl = t => { const l = ((t.campo && t.campo.bl) || []).filter(x => BL_BASE.includes(x)); return [...new Set([...l, ...BL_BASE])]; };
+// per ogni buff di raid che manca: l'oggetto del campo e chi nel raid (gruppi, non panchina) lo puo' portare
+function campoTabella(t, r) {
+  const membri = t.gruppi.flat().filter(Boolean), pres = buffPresenti(membri, r), out = {};
+  const chi = c => membri.filter(u => (iscritto(u).prof || []).includes(c.prof));
+  for (const b of R.BUFF.filter(x => x.tipo === "raid")) {
+    if (b.id === "blessing") {
+      const mancano = b.su - Math.min((pres.get(b.id) || []).length, b.su);
+      out[b.id] = sceltaBl(t).slice(0, mancano).map((id, i) => { const c = R.CAMPO.find(x => x.id === id); return { c, chi: chi(c), slot: i }; });
+    } else if (!pres.has(b.id)) {
+      const c = R.CAMPO.find(x => x.per === b.id);
+      if (c) out[b.id] = [{ c, chi: chi(c) }];
+    }
+  }
+  return out;
+}
+let menuBl = null; // "r,i": menu aperto per scegliere il blessing del campo
+function rigaCampo(t, r) {
+  const voci = campoTabella(t, r);
+  if (!Object.values(voci).some(l => l.length)) return "";
+  const celle = R.BUFF.filter(b => b.tipo === "raid").map(b => {
+    const l = voci[b.id];
+    if (!l || !l.length) return `<span class="cv"></span>`;
+    return l.map(({ c, chi, slot }) => {
+      const nomi = chi.map(u => iscritto(u).nome);
+      const titolo = `${c.nome} (${c.prof}) al posto di ${nomeSostituito(c)}: ` + (nomi.length ? `possono portarlo ${nomi.join(", ")}` : `nessuno nel raid ha ${c.prof}`) + (slot != null ? ". Clic per scegliere un altro blessing" : "");
+      const menu = slot != null && menuBl === `${r},${slot}` ? `<div class="blmenu">${R.CAMPO.filter(x => x.bl).map(x => {
+        const n = t.gruppi.flat().filter(u => u && (iscritto(u).prof || []).includes(x.prof)).length;
+        return `<button type="button" data-blscegli="${r},${slot},${x.id}" class="${x.id === c.id ? "on" : ""}"><img src="${R.ICO(x.icona)}" alt="">${esc(x.nome)} · ${esc(x.bl)}<span>${esc(x.prof)} · ${n}</span></button>`; }).join("")}</div>` : "";
+      return `<span class="bi cp${nomi.length ? "" : " no"}${slot != null ? " scegli" : ""}"${slot != null ? ` data-blsel="${r},${slot}"` : ""} title="${esc(titolo)}"><img src="${R.ICO(c.icona)}" alt="${esc(c.nome)}" loading="lazy"><em>${nomi.length}</em>${menu}</span>`;
+    }).join("");
+  });
+  return `<div class="riga campo"><span class="l" title="Oggetti del campo (professioni) per i buff di raid che mancano: il numero e' quanti nel raid possono portarlo, vengono avvisati tutti">Buff del campo</span>${celle.join("")}</div>`;
+}
+// prima di salvare o pubblicare: per ogni giocatore gli oggetti del campo che puo' portare (servono agli avvisi e a ERT)
+function preparaCampo() {
+  comp.raids.forEach((t, r) => {
+    const porta = {};
+    for (const l of Object.values(campoTabella(t, r))) for (const { c, chi } of l) for (const u of chi) (porta[u] = porta[u] || []).push(c.id);
+    t.campo = { bl: sceltaBl(t), porta };
+  });
+}
+
 function disegnaBoard() {
   let html = "";
   const multi = (EV.raids || []).length > 1;
@@ -346,9 +414,10 @@ function disegnaBoard() {
     for (const tipo of ["raid", "debuff", "utile"]) {
       html += `<div class="riga"><span class="l">${R.TIPI[tipo]}</span>${R.BUFF.filter(b => b.tipo === tipo).map(b => {
         const chi = pres.get(b.id);
-        // blessing e aure dei paladini: quanti ne sono coperti, es. 2/3
-        return buffIcona(b, chi, b.su && chi ? `<em>${Math.min(chi.length, b.su)}/${b.su}</em>` : "");
+        // blessing e aure dei paladini: quanti ne sono coperti, es. 2/3; utilita' (Innervate, Rebirth, Soulstone): quanti ce ne sono
+        return buffIcona(b, chi, b.su && chi ? `<em>${Math.min(chi.length, b.su)}/${b.su}</em>` : tipo === "utile" && chi ? `<em>${chi.length}</em>` : "");
       }).join("")}</div>`;
+      if (tipo === "raid") html += rigaCampo(raid, r);
     }
     const grp = R.BUFF.filter(b => b.tipo === "gruppo").map(b => {
       const n = raid.gruppi.filter(g => buffPresenti(g.filter(Boolean), r).has(b.id)).length;
@@ -390,6 +459,16 @@ document.addEventListener("change", e => {
 });
 document.addEventListener("click", e => {
   if (e.target.closest("select, input, .refsel")) return;
+  const bls = e.target.closest("[data-blscegli]");
+  if (bls) {
+    const [r, i, id] = bls.dataset.blscegli.split(","), t = comp.raids[+r], l = sceltaBl(t), j = l.indexOf(id);
+    if (j >= 0 && j !== +i) [l[+i], l[j]] = [l[j], l[+i]]; // scambio: il blessing scelto prende il posto dell'altro
+    t.campo = { ...(t.campo || {}), bl: l };
+    menuBl = null; sporco = true; disegnaBoard(); return;
+  }
+  const blm = e.target.closest("[data-blsel]");
+  if (blm) { menuBl = menuBl === blm.dataset.blsel ? null : blm.dataset.blsel; disegnaBoard(); return; }
+  if (menuBl) { menuBl = null; disegnaBoard(); }
   const sw = e.target.closest("[data-sw]");
   if (sw) {
     const u = sw.dataset.sw, r = +sw.dataset.swr, t = comp.raids[r];
@@ -442,7 +521,7 @@ async function chiama(percorso, dati) {
   return d;
 }
 $("bozza").onclick = async () => {
-  try { await chiama("/raid/bozza", { comp }); sporco = false; esito("Bozza salvata: la ritrovi aprendo di nuovo questa pagina (anche un altro raid leader).", true); }
+  try { preparaCampo(); await chiama("/raid/bozza", { comp }); sporco = false; esito("Bozza salvata: la ritrovi aprendo di nuovo questa pagina (anche un altro raid leader).", true); }
   catch (err) { esito("Bozza non salvata: " + err.message, false); }
 };
 $("pubblica").onclick = () => {
@@ -457,6 +536,7 @@ $("dlg").addEventListener("close", async () => {
   if ($("dlg").returnValue !== "ok") return;
   try {
     esito("Pubblicazione in corso...", true);
+    preparaCampo();
     const d = await chiama("/raid/pubblica", { comp, ritrovo: $("ritrovo").value, consumabili: $("consumabili").value });
     sporco = false;
     const lista = d.utenti || [];
@@ -476,8 +556,11 @@ function mostraAddon(r) {
   const ritrovo = rd.ritrovo || rd.ts - 1800;
   const ref = referenti(raid.ref).join("+"); // nell'addon i referenti sono separati da +
   const stessi = comp.raids.filter(t => (raidDi(t) || EV.raids[0]).k === rd.k).length > 1;
+  preparaCampo();
+  const nome = u => iscritto(u).nome.replace(/[|;,+=]/g, "");
+  const campo = Object.entries(raid.campo.porta).map(([u, l]) => `${nome(u)}=${l.map(id => R.CAMPO.find(c => c.id === id).nome).join("+")}`).join(",");
   const riga = ["RE1", `${EV.id}-${r + 1}`, `${rd.raidNome}${stessi ? " " + (r + 1) : ""}`, rd.ts, ritrovo, ref,
-    raid.gruppi.map(nomi).join(";"), nomi(raid.panca || [])].join("|");
+    raid.gruppi.map(nomi).join(";"), nomi(raid.panca || [])].concat(campo ? [campo] : []).join("|");
   $("addonTxt").value = riga;
   $("dlgAddon").showModal();
 }

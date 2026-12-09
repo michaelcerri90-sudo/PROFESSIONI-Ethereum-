@@ -96,6 +96,27 @@ window.RAID = (function () {
     { id: "soulstone", nome: "Soulstone", icona: "spell_shadow_soulgem", tipo: "utile", da: ["WARLOCK"] },
   ];
 
+  // professioni: due primarie e le secondarie (Cooking, First Aid, Fishing)
+  const PRIMARIE = ["Alchemy", "Blacksmithing", "Enchanting", "Engineering", "Herbalism", "Leatherworking", "Mining", "Skinning", "Tailoring"];
+  const SECONDARIE = ["Cooking", "First Aid", "Fishing"];
+  const PROF_ICONA = { Alchemy: "trade_alchemy", Blacksmithing: "trade_blacksmithing", Enchanting: "trade_engraving", Engineering: "trade_engineering",
+    Herbalism: "spell_nature_naturetouchgrow", Leatherworking: "inv_misc_armorkit_17", Mining: "trade_mining", Skinning: "inv_misc_pelt_wolf_01",
+    Tailoring: "trade_tailoring", Cooking: "inv_misc_food_15", "First Aid": "spell_holy_sealofsacrifice", Fishing: "trade_fishing" };
+  // buff del campo (camping di Forever): un oggetto per professione, copia piu' debole di un buff di raid e non si somma con quello.
+  // per = il buff di raid che sostituisce; bl = quale blessing (i blessing dei paladini sono un simbolo solo).
+  // anche = gli oggetti di livello 2 e 3 della stessa professione, che danno lo stesso buff.
+  const CAMPO = [
+    { id: "lute", nome: "Enchanted Lute", icona: "inv_10_enchanting2_magicswirl_bronze", prof: "Enchanting", per: "gotw", eff: "armatura, tutte le stat e resistenze", anche: "Arcane Salvager, Arcane Forge" },
+    { id: "chair", nome: "Camp Chair", icona: "inv_crate_01", prof: "Skinning", per: "lotp", eff: "2% di critico", anche: "Field Guide, Trapper's Workbench" },
+    { id: "candle", nome: "Incense Candle", icona: "inv_misc_candle_02", prof: "Herbalism", per: "ab", eff: "Intellect", anche: "Greenhouse, Seed Hybridizer" },
+    { id: "kit", nome: "First Aid Kit", icona: "inv_misc_bandage_11", prof: "First Aid", per: "fort", eff: "Stamina", anche: "Toxin Study, Plague Doctor's Laboratory" },
+    { id: "banner", nome: "Faction Banner", icona: "inv_banner_03", prof: "Tailoring", per: "spirit", eff: "Spirit", anche: "Spinning Wheel, Loom" },
+    { id: "wheel", nome: "Sharpening Wheel", icona: "inv_stone_grindingstone_01", prof: "Blacksmithing", per: "soe", eff: "Strength", anche: "Anvil, Master Forge" },
+    { id: "bowl", nome: "Fish Bowl", icona: "inv_magicalfishpet", prof: "Fishing", per: "blessing", bl: "Kings", eff: "tutte le stat", anche: "Fishing Rack, Fishing Hut" },
+    { id: "stone", nome: "Lodestone", icona: "inv_misc_rune_06", prof: "Mining", per: "blessing", bl: "Might", eff: "Attack Power", anche: "Rock Garden, Molten Foundry" },
+    { id: "well", nome: "Mana Well", icona: "spell_arcane_manatap", prof: "Alchemy", per: "blessing", bl: "Wisdom", eff: "mana ogni 5 secondi", anche: "Fermenter, Alchemy Laboratory" },
+  ];
+
   const specPer = Object.fromEntries(SPEC.map(s => [s.chiave, s]));
   const buffDi = chiave => {
     const s = specPer[chiave];
@@ -110,5 +131,5 @@ window.RAID = (function () {
     { id: "onyxia", nome: "Onyxia's Lair", taglia: 40 },
     { id: "ubrs", nome: "Upper Blackrock Spire", taglia: 10, sigla: "UBRS" },
   ];
-  return { ICO, CLASSI, SPEC, specPer, BUFF, buffDi, RUOLI, TIPI, RAID, RELAY: "https://professioniethereum.michael-cerri90.workers.dev" };
+  return { ICO, CLASSI, SPEC, specPer, BUFF, buffDi, RUOLI, TIPI, RAID, PRIMARIE, SECONDARIE, PROF_ICONA, CAMPO, RELAY: "https://professioniethereum.michael-cerri90.workers.dev" };
 })();
