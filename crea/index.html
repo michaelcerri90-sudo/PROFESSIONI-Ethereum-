@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Crea il tuo ricettario</title>
-<meta name="description" content="Carica Mastercraft.lua e pubblica il ricettario delle tue professioni sul sito della gilda Ethereum.">
+<meta name="description" content="Incolla la stringa di ERT e pubblica il ricettario delle tue professioni sul sito della gilda Ethereum.">
 <meta name="robots" content="noindex">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+SC:wght@500;700&family=Alegreya+Sans:wght@400;500;700&display=swap">
 <style>
@@ -34,6 +34,9 @@ code{background:var(--bg);border:1px solid var(--line);border-radius:3px;padding
 .drop{border:2px dashed var(--line);border-radius:6px;padding:22px;text-align:center;cursor:pointer;display:flex;flex-direction:column;gap:6px;align-items:center}
 .drop:hover,.drop.over{border-color:var(--gold);background:var(--gold-soft)}
 .drop input{display:none}
+.incolla{width:100%;box-sizing:border-box;resize:vertical;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:8px;font:12px ui-monospace,Consolas,monospace;margin:4px 0 6px}
+.incolla:focus{outline:none;border-color:var(--gold)}
+.oppure{margin-top:14px}
 .btn{background:var(--gold);color:#1a1400;border:0;border-radius:4px;padding:10px 16px;font:inherit;font-weight:700;cursor:pointer;align-self:flex-start}
 .btn:disabled{opacity:.5;cursor:default}
 .btn.alt{background:transparent;color:var(--gold);border:1px solid var(--gold)}
@@ -62,21 +65,18 @@ label.scelta{flex-direction:row;color:var(--ink);font-size:16px}
   <p id="saluto" class="muted"></p>
 
   <section class="step" id="s1">
-    <h2><span class="num">1</span>Carica ERT.lua o Mastercraft.lua</h2>
-    <p class="muted">Prima, in gioco: apri la finestra di ogni professione da mostrare e scrivi <code>/reload</code>. Poi carica uno di questi file, dalla cartella<br>
-      <code>World of Warcraft\_forever_\WTF\Account\NOME_ACCOUNT\SavedVariables\</code></p>
-    <ul class="muted addon-lista">
-      <li><b>ERT.lua</b> (addon ERT della gilda, versione 2.6 o piu' nuova): va bene con <b>qualunque addon di professioni, o anche senza</b>, perche' ERT legge la finestra della professione del gioco.</li>
-      <li><b>Mastercraft.lua</b> (addon Mastercraft): letto cosi' com'e'.</li>
-      <li><b>ProEnchanters</b>: i suoi incantamenti li legge solo <b>ERT-Ponte</b>, da solo (qui non si carica).</li>
-    </ul>
-    <p class="muted">Con ERT-Ponte sul PC non serve caricare niente: i ricettari si aggiornano da soli dopo ogni <code>/reload</code>.</p>
+    <h2><span class="num">1</span>Incolla la stringa di ERT</h2>
+    <p class="muted">In gioco apri la finestra di ogni professione da mostrare (basta un secondo), poi apri ERT (<code>/ert</code>), scheda <b>Professioni</b>, premi <b>Crea stringa</b> e <b>Ctrl+C</b>. Incollala qui:</p>
+    <textarea id="incolla" class="incolla" rows="3" spellcheck="false" placeholder="Incolla qui la stringa (inizia con ERTP1)"></textarea>
+    <!-- caricamento dei file tolto: resta nascosto (gli script lo usano ancora) -->
+    <div hidden>
     <div class="ultimo" id="ultimo" hidden><button class="btn" type="button" id="ricarica">Ricarica l'ultimo file</button><span class="muted" id="ultimoNome"></span></div>
     <label class="drop" id="drop" for="file">
       <input type="file" id="file" accept=".lua">
       <b>Scegli il file o trascinalo qui</b>
       <span class="muted">Viene letto solo nel tuo browser: al sito arrivano soltanto le ricette che scegli.</span>
     </label>
+    </div>
     <div id="esito1" class="esito" hidden></div>
   </section>
 
@@ -226,7 +226,23 @@ function daErt(db) {
   }
   return out.sort((a, b) => b.noti - a.noti);
 }
+// stringa copiata dalla scheda Professioni di ERT (dalla 3.5): ERTP1{pg~prof~livello~quando}ricetta^ricetta...
+// ogni ricetta ha i campi della riga di ERT separati da "~" (in gioco la "|" non si puo' copiare)
+function daStringa(testo) {
+  const s = String(testo).replace(/[\r\n]+/g, "").trim();
+  if (!s.startsWith("ERTP1{")) throw new Error("questa non e' la stringa di ERT: deve iniziare con ERTP1 (scheda Professioni, Crea stringa)");
+  const ricettari = {};
+  s.slice(5).split("{").filter(Boolean).forEach((blocco, k) => {
+    const fine = blocco.indexOf("}");
+    if (fine < 0) return;
+    const [pg, prof, livello, quando] = blocco.slice(0, fine).split("~");
+    const r = blocco.slice(fine + 1).split("^").filter(Boolean).map(x => x.split("~").join("|"));
+    if (pg && prof && r.length) ricettari[k] = { pg, prof, livello: livello || "", scanned: +quando || 0, r };
+  });
+  return daErt({ ricettari });
+}
 function analizza(testo) {
+  if (/^\s*ERTP1\{/.test(testo)) return daStringa(testo);
   const g = leggiLua(testo);
   if (g.ERTDB) {
     if (!g.ERTDB.ricettari) throw new Error("in ERT.lua non ci sono ancora professioni: serve ERT 2.6 o piu' nuovo; in gioco apri la finestra di ogni professione e fai /reload");
@@ -301,6 +317,23 @@ async function caricaFile(f) {
 }
 
 $("file").addEventListener("change", ev => { if (ev.target.files[0]) caricaFile(ev.target.files[0]); });
+// la stringa incollata: letta subito, come un file
+$("incolla").addEventListener("input", async ev => {
+  const t = ev.target.value.trim();
+  const e = $("esito1");
+  if (!t) { e.hidden = true; return; }
+  e.hidden = false; e.className = "esito"; e.textContent = "Lettura della stringa...";
+  try {
+    await miei;
+    opzioni = daStringa(t);
+    if (!opzioni.length) throw new Error("nella stringa non ci sono ricette: in gioco apri la finestra della professione e ricrea la stringa");
+    e.className = "esito ok";
+    e.textContent = `Trovate ${opzioni.length} professioni nella stringa.`;
+    mostraScelte();
+  } catch (err) {
+    e.className = "esito bad"; e.textContent = "Non riesco a leggere la stringa: " + err.message;
+  }
+});
 
 // Ultimo Mastercraft.lua usato: su Chrome/Edge da PC la pagina se lo ricorda (si apre gia' nella sua cartella, o si ricarica con un tocco)
 const db = () => new Promise((ok, ko) => { const r = indexedDB.open("ricettario", 1); r.onupgradeneeded = () => r.result.createObjectStore("file"); r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); });
