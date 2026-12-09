@@ -119,7 +119,11 @@ const TUTTI = "*", TUTTI_NOME = "All classes";
 const EXTRA = [[12662, "Demonic Rune", "inv_misc_rune_04"], [20749, "Brilliant Wizard Oil", "inv_potion_105"], [20748, "Brilliant Mana Oil", "inv_potion_100"],
   [20750, "Wizard Oil", "inv_potion_104"], [20747, "Lesser Mana Oil", "inv_potion_101"], [12451, "Juju Power", "inv_misc_monsterscales_11"], [12460, "Juju Might", "inv_misc_monsterscales_07"],
   [12450, "Juju Flurry", "inv_misc_monsterscales_17"], [12455, "Juju Ember", "inv_misc_monsterscales_15"], [12457, "Juju Chill", "inv_misc_monsterscales_09"],
-  [21023, "Dirge's Kickin' Chimaerok Chops", "inv_misc_food_65"], [13810, "Blessed Sunfruit", "inv_misc_food_41"], [13813, "Blessed Sunfruit Juice", "inv_drink_16"]];
+  [21023, "Dirge's Kickin' Chimaerok Chops", "inv_misc_food_65"], [13810, "Blessed Sunfruit", "inv_misc_food_41"], [13813, "Blessed Sunfruit Juice", "inv_drink_16"],
+  [9030, "Restorative Potion", "inv_potion_01"], [18262, "Elemental Sharpening Stone", "inv_stone_02"], [8410, "R.O.I.D.S.", "inv_misc_food_80"],
+  [8411, "Lung Juice Cocktail", "inv_drink_17"], [8412, "Ground Scorpok Assay", "inv_misc_dust_02"], [8423, "Cerebral Cortex Compound", "inv_potion_32"], [8424, "Gizzard Gum", "inv_misc_food_76"]];
+// oggetti da raid che l'asta non mette tra i consumabili (Dark Rune e' tra i "trade goods")
+const AMMESSI = new Set([20520]);
 let CAT = new Map(); // id -> { n, ic, p (rame, o null), asta }
 let PREZZI_TS = 0;
 for (const [id, n, ic] of EXTRA) CAT.set(id, { n, ic, p: null });
@@ -150,10 +154,12 @@ async function caricaPrezzi() {
     const r = await fetch("https://umbralmarket.com/api/forever/v1/items?region=eu&set=B&faction=horde");
     const d = await r.json();
     const f = Object.fromEntries(d.fields.map((k, i) => [k, i]));
-    // tutti gli oggetti all'asta (alcuni da raid, come Dark Rune, non sono nella categoria "consumabili"): i consumabili escono per primi
+    // solo consumabili (classe 0 dell'asta) e munizioni (classe 6); in piu' i pochi da raid che l'asta mette altrove (Dark Rune)
     for (const row of d.rows) {
-      if (row[f.bkey] && CAT.has(row[f.id])) continue;
-      CAT.set(row[f.id], { n: row[f.name], ic: row[f.icon], p: row[f.mkt] ?? row[f.minp] ?? null, asta: true, cons: row[f.cls] === 0 });
+      const id = row[f.id], cls = row[f.cls];
+      if (cls !== 0 && cls !== 6 && !AMMESSI.has(id)) continue;
+      if (row[f.bkey] && CAT.has(id) && CAT.get(id).asta) continue;
+      CAT.set(id, { n: row[f.name], ic: row[f.icon], p: row[f.mkt] ?? row[f.minp] ?? null, asta: true });
     }
     PREZZI_TS = d.scanned || d.ts || 0;
   } catch (e) { PREZZI_TS = -1; }
@@ -249,7 +255,7 @@ function trova(q) {
   if (q.length < 2) return [];
   const ql = q.toLowerCase(), out = [];
   for (const [id, c] of CAT) if (c.n.toLowerCase().includes(ql)) out.push({ id, ...c });
-  const peso = x => (x.n.toLowerCase().startsWith(ql) ? 0 : 2) + (x.cons === false ? 1 : 0);
+  const peso = x => x.n.toLowerCase().startsWith(ql) ? 0 : 1;
   out.sort((a, b) => peso(a) - peso(b) || a.n.localeCompare(b.n));
   return out.slice(0, 30);
 }
