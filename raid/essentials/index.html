@@ -65,7 +65,7 @@ textarea{min-height:64px;resize:vertical;font-family:ui-monospace,Consolas,monos
 
   <section id="secFa">
     <h2>Aure FA (ForeverAuras)</h2>
-    <p class="muted" id="faAiuto">Con ERT-Ponte arrivano da sole in ERT (/ert essentials, un clic per importarle). Senza: premi Copia, in gioco apri ForeverAuras (/fa), Importa, incolla.</p>
+    <p class="muted" id="faAiuto">Premi Copia, poi in gioco apri ForeverAuras (/fa), premi Importa e incolla.</p>
     <div id="fa" style="display:flex;flex-direction:column;gap:8px"></div>
     <button class="btn grigio piccolo" type="button" id="piuFa" hidden>+ Aggiungi aura</button>
   </section>
@@ -125,7 +125,7 @@ function modifica() {
   DATI.addons.forEach(rigaAddon); DATI.fa.forEach(rigaFa);
   if (!DATI.addons.length) rigaAddon();
   $("addonAiuto").textContent = "Nome, link CurseForge e (se vuoi) la cartella in Interface\\AddOns: ERT la usa per dire a ognuno se l'addon gli manca.";
-  $("faAiuto").textContent = "Nome e stringa di export (in ForeverAuras: tasto destro sull'aura > Esporta). Chi ha ERT-Ponte la riceve da solo, con la scritta 'aggiornata' se la cambi.";
+  $("faAiuto").textContent = "Nome e stringa di export (in ForeverAuras: tasto destro sull'aura > Esporta). I membri la copiano da qui con /essentials su Discord.";
   $("piuAddon").hidden = $("piuFa").hidden = $("salva").hidden = false;
 }
 $("piuAddon").onclick = () => rigaAddon();
@@ -138,7 +138,7 @@ $("salva").onclick = async () => {
     const r = await fetch(R.RELAY + "/raid/essentials", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.errore || r.status);
-    esito(`Salvato: ${d.addons} addon e ${d.fa} aure. Chi ha ERT-Ponte le riceve alla prossima sincronizzazione; gli altri con /essentials.`, true);
+    esito(`Salvato: ${d.addons} addon e ${d.fa} aure. I membri le trovano con /essentials su Discord.`, true);
   } catch (err) { esito("Non salvato: " + err.message, false); }
   $("salva").disabled = false;
 };
