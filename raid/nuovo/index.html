@@ -186,7 +186,7 @@ $("crea").onclick = async () => {
         body: JSON.stringify({ t: token, c: cid, data: giorno, ora: $("ora").value || "21:30", ritrovo: $("ritrovo").value, fine: $("fine").value, chiusura: $("chiusura").value, note: $("note").value, raids: quelli.map(v => ({ raid: v.raid })) }) });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(d.errore || res.status);
-      const testo = `${d.canale ? `Canale <b>#${esc(d.canale)}</b> creato. ` : d.aggiunto ? "Aggiunto al canale gia' aperto per questo giorno. " : ""}<a href="${esc(d.link)}">Apri su Discord</a>${d.avviso ? `<br>${esc(d.avviso)}` : ""}`;
+      const testo = `${d.canale ? `Canale <b>#${esc(d.canale)}</b> creato. ` : d.aggiunto ? "Aggiunto al canale gia' aperto per questo giorno, con il suo orario (gli altri raid della serata tengono il loro). " : ""}<a href="${esc(d.link)}">Apri su Discord</a>${d.avviso ? `<br>${esc(d.avviso)}` : ""}`;
       quelli.forEach(v => { v.stato = "ok"; v.msg = testo; });
     } catch (err) { quelli.forEach(v => { v.stato = "bad"; v.msg = "Non riuscito: " + esc(err.message); }); }
   }
