@@ -237,6 +237,8 @@ function pericolo(u, rd) {
 }
 // piu' ID dello stesso raid in questo evento (es. Hyjal #1 e #2 in continua in parallelo): sulla scheda di chi
 // e' gia' salvato su uno di quegli ID compare il tag con l'ID, cosi' il raid leader sa dove metterlo. Solo se c'e' il dubbio.
+// salvato su uno degli ID di questo evento (con piu' ID dello stesso raid): nella lista iscritti basta il tag, niente "!"
+const salvatoQui = (u, raid) => { const l = (EV.raids || []).filter(r => r.raid === raid); return l.length > 1 && ((EV.altrove || {})[u] || []).some(c => c.raid === raid && l.some(r => r.num && r.num === c.num)); };
 function idSalvato(u) {
   const tipi = {};
   for (const r of EV.raids || []) (tipi[r.raid] = tipi[r.raid] || []).push(r);
@@ -318,7 +320,7 @@ function chip(u, opzioni = {}) {
   const campo = campoDi(u).map(c => `<img class="ic cpi" src="${R.ICO(c.icona)}" alt="" title="${esc(`Buff del campo: ${c.nome} (${c.prof}), al posto di ${nomeSostituito(c)}`)}" loading="lazy">`).join("");
   const buff = buffCl + (campo ? `<span class="sep"></span>${campo}` : "");
   return `<div class="${classi} pool" style="--c:${colore(u)}" draggable="true" data-u="${esc(u)}" title="${esc(x.discord || "")}">
-    <div class="r1">${segno}${segnoPericolo([...new Set((EV.raids || []).filter(r => x.raids.includes(r.k)).flatMap(r => pericolo(u, r) || []))].join(", ") ? [...new Set((EV.raids || []).filter(r => x.raids.includes(r.k)).flatMap(r => pericolo(u, r) || []))] : null)}<span class="n">${esc(x.nome)}</span>${idSalvato(u)}${grado(u)}${ic(x.spec, k === x.spec ? " attiva" : "")}${x.alt ? ic(x.alt, k === x.alt ? " attiva" : "") : ""}<span class="tag">${tag}</span>${toggle}</div>
+    <div class="r1">${segno}${segnoPericolo([...new Set((EV.raids || []).filter(r => x.raids.includes(r.k) && !salvatoQui(u, r.raid)).flatMap(r => pericolo(u, r) || []))].join(", ") ? [...new Set((EV.raids || []).filter(r => x.raids.includes(r.k) && !salvatoQui(u, r.raid)).flatMap(r => pericolo(u, r) || []))] : null)}<span class="n">${esc(x.nome)}</span>${idSalvato(u)}${grado(u)}${ic(x.spec, k === x.spec ? " attiva" : "")}${x.alt ? ic(x.alt, k === x.alt ? " attiva" : "") : ""}<span class="tag">${tag}</span>${toggle}</div>
     ${buff ? `<div class="r2">${buff}</div>` : ""}</div>`;
 }
 
