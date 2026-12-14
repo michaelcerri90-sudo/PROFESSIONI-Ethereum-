@@ -190,14 +190,30 @@ const raidDi = t => {
   // (anche le tabelle gia' salvate legate a un raid di un'altra taglia: una da 40 legata all'UBRS e' Onyxia)
   const x = R.RAID.find(y => y.id === t.raid) || R.RAID.find(y => y.taglia === t.taglia);
   if (!x) return r || null;
-  const b = (EV.raids || [])[0] || {};
-  return { k: "~" + x.id, raid: x.id, raidNome: x.nome, taglia: x.taglia, ts: b.ts, ritrovo: b.ritrovo };
+  // raid aggiunto qui nel composer: ID suo (Nuovo o Continua) e parte insieme a un raid del signup o dopo
+  const p = t.parte || {};
+  const rif = (EV.raids || []).find(y => y.k === p.k) || (EV.raids || [])[0] || {};
+  return { ...rif, k: "~" + x.id + (t.num ? "~" + t.num : ""), raid: x.id, raidNome: x.nome, taglia: x.taglia, num: t.num || null, cont: !!(t.num && t.cont),
+    aggiunto: true, manuale: p.modo === "dopo" || (rif.k ? inSequenzaDopo(rif) : false) };
 };
 const sigla = r => (((R.RAID.find(x => x.nome === r.raidNome) || {}).sigla) || r.raidNome.split(/\s+/).map(w => w[0]).join("").toUpperCase()) + (r.num ? r.num : "");
 // nome con l'ID della settimana: "Hyjal Summit #1 (continua)"
 const nomeR = r => `${r.raidNome}${r.num ? " #" + r.num : ""}${r.cont ? " (continua)" : ""}`;
 // raid in sequenza dopo il primo: in gioco gli inviti li fa partire il referente
 const inSequenzaDopo = r => EV.tipo === "sequenza" && (r.passo || 0) > Math.min(...EV.raids.map(x => x.passo || 0));
+const aMano = r => (r.aggiunto ? !!r.manuale : inSequenzaDopo(r));
+// raid aggiunti qui: un Nuovo ID prende il primo numero libero della settimana (dopo quelli del signup e degli altri raid aggiunti)
+function sistemaAggiunti() {
+  const presi = {};
+  const prendi = (raid, n) => (presi[raid] = presi[raid] || new Set()).add(n);
+  for (const [raid, l] of Object.entries(EV.idSettimana || {})) for (const n of l) prendi(raid, n);
+  for (const r of EV.raids || []) if (r.num && !r.cont) prendi(r.raid, r.num);
+  const agg = comp.raids.filter(t => { const r = raidDi(t); if (!r || !r.aggiunto) return false; t.raid = r.raid; return true; });
+  for (const t of agg) if (!t.parte || !(EV.raids || []).some(y => y.k === t.parte.k)) t.parte = { modo: "insieme", k: (EV.raids[0] || {}).k };
+  for (const t of agg) if (!(t.cont && t.num)) { const l = presi[t.raid] || new Set(); let n = 1; while (l.has(n)) n++; t.num = n; t.cont = false; prendi(t.raid, n); }
+}
+// che raid ci sono in questo evento: quelli del signup e quelli aggiunti qui con il loro ID
+const raidEvento = () => [...(EV.raids || []), ...comp.raids.map(raidDi).filter(r => r && r.aggiunto && r.num)];
 const oraIt = ts => new Date(ts * 1000).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" });
 // "Cornelius, Karithan" / "Cornelius Karithan" -> ["Cornelius", "Karithan"] (nomi dei personaggi in gioco)
 // referenti separati da virgole: lo spazio fa parte del nome su Forever ("Cornelius Calis")
@@ -213,9 +229,17 @@ function legaRaid(t, id, k) {
   const x = R.RAID.find(y => y.id === id);
   if (!x) return;
   const stessi = (EV.raids || []).filter(y => y.raid === id && y.taglia === x.taglia);
-  const scelto = (k && stessi.find(y => y.k === k)) || stessi.find(y => !comp.raids.some(z => z !== t && z.k === y.k)) || stessi[0];
+  const scelto = (k && stessi.find(y => y.k === k)) || stessi.find(y => !comp.raids.some(z => z !== t && z.k === y.k));
+  const prima = t.k ? null : t.raid;
   t.k = scelto ? scelto.k : null;
   t.raid = id;
+  if (t.k) { delete t.num; delete t.cont; delete t.parte; }
+  else if (prima !== id) {
+    // stesso raid gia' nel signup (es. un secondo Hyjal): parte insieme a quello; un altro raid: dopo l'ultimo
+    const uguale = (EV.raids || []).find(y => y.raid === id), ultimo = (EV.raids || [])[(EV.raids || []).length - 1] || {};
+    t.num = null; t.cont = false;
+    t.parte = uguale ? { modo: "insieme", k: uguale.k } : { modo: "dopo", k: ultimo.k };
+  }
   if (t.taglia !== x.taglia) {
     const n = x.taglia / 5;
     const fuori = t.gruppi.slice(n).flat().filter(Boolean);
@@ -238,10 +262,10 @@ function pericolo(u, rd) {
 // piu' ID dello stesso raid in questo evento (es. Hyjal #1 e #2 in continua in parallelo): sulla scheda di chi
 // e' gia' salvato su uno di quegli ID compare il tag con l'ID, cosi' il raid leader sa dove metterlo. Solo se c'e' il dubbio.
 // salvato su uno degli ID di questo evento (con piu' ID dello stesso raid): nella lista iscritti basta il tag, niente "!"
-const salvatoQui = (u, raid) => { const l = (EV.raids || []).filter(r => r.raid === raid); return l.length > 1 && ((EV.altrove || {})[u] || []).some(c => c.raid === raid && l.some(r => r.num && r.num === c.num)); };
+const salvatoQui = (u, raid) => { const l = raidEvento().filter(r => r.raid === raid); return l.length > 1 && ((EV.altrove || {})[u] || []).some(c => c.raid === raid && l.some(r => r.num && r.num === c.num)); };
 function idSalvato(u) {
   const tipi = {};
-  for (const r of EV.raids || []) (tipi[r.raid] = tipi[r.raid] || []).push(r);
+  for (const r of raidEvento()) (tipi[r.raid] = tipi[r.raid] || []).push(r);
   const tag = [];
   for (const l of Object.values(tipi)) {
     if (l.length < 2) continue;
@@ -420,14 +444,26 @@ function disegnaBoard() {
     const titolo = rd ? esc(nomeR(rd)) : `Raid ${r + 1}`;
     // tendina per cambiare raid: i raid del giorno (con l'orario se ce n'e' piu' d'uno) e gli altri raid
     const delGiorno = (EV.raids || []).map(x => ({ v: "k:" + x.k, t: `${nomeR(x)} (${x.taglia})${multi && EV.tipo !== "sequenza" ? " · " + oraIt(x.ts) : ""}`, s: rd && rd.k === x.k }));
-    const altri = RAID_ORD.filter(x => !(EV.raids || []).some(y => y.raid === x.id)).map(x => ({ v: "id:" + x.id, t: `${x.nome} (${x.taglia})`, s: rd && rd.k === "~" + x.id }));
-    const scegli = `<select class="perraid" data-perraid="${r}" title="Che raid e' questa tabella">${[...delGiorno, ...altri].map(o => `<option value="${o.v}" ${o.s ? "selected" : ""}>${esc(o.t)}</option>`).join("")}</select>`;
+    const altri = RAID_ORD.filter(x => (rd && rd.aggiunto && rd.raid === x.id) || !(EV.raids || []).some(y => y.raid === x.id))
+      .map(x => { const s = !!(rd && rd.aggiunto && rd.raid === x.id); return { v: "id:" + x.id, t: `${s ? nomeR(rd) : x.nome} (${x.taglia})`, s }; });
+    const opz = l => l.map(o => `<option value="${o.v}" ${o.s ? "selected" : ""}>${esc(o.t)}</option>`).join("");
+    const scegli = `<select class="perraid" data-perraid="${r}" title="Che raid e' questa tabella"><optgroup label="Nel signup">${opz(delGiorno)}</optgroup><optgroup label="Aggiunto qui">${opz(altri)}</optgroup></select>`;
+    // raid aggiunto qui (non era nel signup): con che ID e quando parte
+    let aggiunto = "";
+    if (rd && rd.aggiunto) {
+      const usati = [...new Set([...((EV.idSettimana || {})[rd.raid] || []), ...(raid.cont && raid.num ? [raid.num] : [])])].sort((a, b) => a - b);
+      const ids = [{ v: "n", t: `Nuovo ID${!raid.cont && raid.num ? " (#" + raid.num + ")" : ""}`, s: !raid.cont }, ...usati.map(n => ({ v: "c" + n, t: `Continua #${n}`, s: raid.cont && raid.num === n }))];
+      const parti = (EV.raids || []).flatMap(y => [{ v: "insieme:" + y.k, t: `insieme a ${nomeR(y)}`, s: raid.parte && raid.parte.modo !== "dopo" && raid.parte.k === y.k },
+        { v: "dopo:" + y.k, t: `dopo ${nomeR(y)}`, s: raid.parte && raid.parte.modo === "dopo" && raid.parte.k === y.k }]);
+      aggiunto = `<label class="ref" title="Nuovo ID: un salvataggio nuovo. Continua: riprende un ID gia' usato questa settimana">ID <select class="perraid" data-xid="${r}">${opz(ids)}</select></label>
+        <label class="ref" title="Insieme: stesso orario, inviti automatici. Dopo: gli inviti in gioco li fa partire il referente">Parte <select class="perraid" data-xparte="${r}">${opz(parti)}</select></label>`;
+    }
     // lista dei consumabili (pagina /consumabili degli officer): se per questo raid ce n'e' una sola, e' gia' scelta
     const listeCons = (EV.consumabili || []).filter(x => rd && x.raid === rd.raid);
     if (listeCons.length === 1 && raid.cons === undefined) raid.cons = listeCons[0].id;
     const consSel = listeCons.length ? `<label class="ref" title="Lista dei consumabili che ERT controlla in gioco">Consumabili <select class="perraid" data-cons="${r}"><option value="">nessuna</option>${listeCons.map(x => `<option value="${esc(x.id)}" ${raid.cons === x.id ? "selected" : ""}>${esc(x.nome)}</option>`).join("")}</select></label>` : "";
     html += `<div class="raid"><header><h2>${scegli}</h2>
-      ${sceltaReferenti(raid, r)}${consSel}
+      ${aggiunto}${sceltaReferenti(raid, r)}${consSel}
       <div class="conta"><span>Tank <b>${ruoli.T}</b></span><span>Healer <b>${ruoli.H}</b></span><span>DPS <b>${ruoli.D}</b></span><span>Totale <b>${membri.length}/${raid.taglia}</b></span></div>
       <span><button class="btn min" type="button" data-addon="${r}" title="Riga da incollare nell'addon ERT in gioco">Per l'addon</button> <button class="btn min" type="button" data-delraid="${r}">Togli raid</button></span></header><div class="gruppi">`;
     raid.gruppi.forEach((g, gi) => {
@@ -457,7 +493,7 @@ function disegnaBoard() {
   if (!comp.raids.length) html += `<p class="muted">Aggiungi un raid da 10, 20 o 40 con i bottoni in alto.</p>`;
   $("board").innerHTML = html;
 }
-function disegna() { disegnaPool(); disegnaBoard(); }
+function disegna() { sistemaAggiunti(); disegnaPool(); disegnaBoard(); }
 
 // da dove viene la chip cliccata/trascinata: un posto in tabella, la panchina o gli iscritti
 function origine(el) {
@@ -470,6 +506,10 @@ function origine(el) {
 document.addEventListener("change", e => {
   const cs = e.target.closest("[data-cons]");
   if (cs) { comp.raids[+cs.dataset.cons].cons = cs.value; sporco = true; return; }
+  const xi = e.target.closest("[data-xid]");
+  if (xi) { const t = comp.raids[+xi.dataset.xid]; if (xi.value === "n") t.cont = false; else { t.cont = true; t.num = +xi.value.slice(1); } modificato(); return; }
+  const xp = e.target.closest("[data-xparte]");
+  if (xp) { const t = comp.raids[+xp.dataset.xparte], i = xp.value.indexOf(":"); t.parte = { modo: xp.value.slice(0, i), k: xp.value.slice(i + 1) }; modificato(); return; }
   const pr = e.target.closest("[data-perraid]");
   if (pr) {
     const t = comp.raids[+pr.dataset.perraid], [tipo, v] = pr.value.split(":");
@@ -620,7 +660,7 @@ function mostraAddon(r) {
   const campo = Object.entries(raid.campo.porta).map(([u, l]) => `${nome(u)}=${l.map(id => R.CAMPO.find(c => c.id === id).nome).join("+")}`).join(",");
   const specs = raid.cons ? raid.gruppi.flat().concat(raid.panca || []).filter(Boolean).map(u => `${nome(u)}=${String(specDi(u, r) || iscritto(u).classe || "").replace(/[|;,=+]/g, "")}`).join(",") : "";
   const riga = ["RE1", `${EV.id}-${r + 1}`, `${nomeR(rd)}${stessi ? " " + (r + 1) : ""}`.replace(/[|]/g, ""), rd.ts, ritrovo, ref,
-    raid.gruppi.map(nomi).join(";"), nomi(raid.panca || [])].concat(inSequenzaDopo(rd) ? [campo, raid.cons || "", specs, "M"] : raid.cons ? [campo, raid.cons, specs]
+    raid.gruppi.map(nomi).join(";"), nomi(raid.panca || [])].concat(aMano(rd) ? [campo, raid.cons || "", specs, "M"] : raid.cons ? [campo, raid.cons, specs]
       : campo ? [campo] : []).join("|");
   $("addonTxt").value = riga;
   $("dlgAddon").showModal();
