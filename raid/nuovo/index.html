@@ -7,7 +7,7 @@
 <meta name="robots" content="noindex">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+SC:wght@500;700&family=Alegreya+Sans:wght@400;500;700&display=swap">
 <style>
-/* Layout: raid da aggiungere -> giorni sul calendario (ogni tocco aggiunge quel raid in quel giorno) -> orari predefiniti -> elenco dei raid da creare, ognuno modificabile, e un bottone Crea per tutti. */
+/* Layout: raid da aggiungere -> giorni sul calendario (con i raid gia in agenda) -> orari di base -> raid da creare, raggruppati per giorno (signup separati, in parallelo o in sequenza), con ID nuovo o Continua. */
 :root{
   color-scheme:dark;
   --bg:#0d1117; --panel:#151b24; --panel-2:#1c2430; --line:#2a3442; --ink:#e9e3d2; --muted:#9aa3ae;
@@ -62,6 +62,33 @@ input,select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid
 .esito{padding:10px 12px;border-radius:4px;border:1px solid var(--line);background:var(--panel);overflow-wrap:anywhere}
 .esito.ok{border-color:var(--ok)} .esito.bad{border-color:var(--bad);color:var(--bad)}
 :focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+/* agenda (raid gia' creati) nel calendario e sotto; gruppi del giorno (separati / parallelo / sequenza) */
+.cal .tag.ag{background:transparent;color:var(--muted);border:1px solid var(--muted)}
+.cal button.agenda{border-color:var(--muted)}
+.agenda-lista{display:flex;flex-direction:column;gap:4px;margin-top:10px;font-size:14px}
+.agenda-lista a{color:var(--ink);text-decoration:none}
+.agenda-lista a:hover{color:var(--gold)}
+.agenda-lista .q{color:var(--muted);text-transform:capitalize;display:inline-block;min-width:92px}
+.giorno{display:flex;flex-direction:column;gap:8px;border:1px solid var(--line);border-radius:6px;padding:10px;background:var(--panel-2)}
+.giorno .testa{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.giorno .testa b{text-transform:capitalize}
+.modi{display:flex;border:1px solid var(--line);border-radius:5px;overflow:hidden}
+.modi button{background:var(--bg);color:var(--muted);border:0;border-right:1px solid var(--line);padding:6px 10px;font:inherit;font-size:14px;cursor:pointer}
+.modi button:last-child{border-right:0}
+.modi button[aria-pressed="true"]{background:var(--gold-soft);color:var(--gold);font-weight:700}
+.modi button:disabled{cursor:default}
+.spiega{font-size:13px;color:var(--muted)}
+.ore3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.ore3 label{font-size:12px}
+.ore3 input{padding:6px 7px;font-size:15px}
+.riga .campi.due{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}
+.riga .seq{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--muted);grid-column:1 / -1}
+.riga .seq label{flex-direction:row;align-items:center;gap:6px;font-size:13px}
+.riga .seq input{width:auto}
+.riga .su{background:transparent;border:1px solid var(--line);color:var(--ink);border-radius:4px;padding:2px 8px;cursor:pointer;font:inherit}
+.riga .su:disabled{opacity:.3;cursor:default}
+.riga .num{font-family:var(--font-display);color:var(--gold);font-size:15px;margin-right:6px}
+@media (max-width:520px){ .ore3{grid-template-columns:repeat(2,minmax(0,1fr))} }
 </style>
 
 <div class="wrap">
@@ -74,13 +101,15 @@ input,select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid
 
   <section class="box">
     <h2>2 · Giorni</h2>
-    <p class="aiuto">Tocca un giorno per aggiungere il raid scelto sopra. Puoi cambiare raid e toccare altri giorni: li crei tutti insieme. Tocca di nuovo per toglierlo. I raid dello stesso giorno finiscono nello stesso canale, con un'unica lista di iscritti.</p>
+    <p class="aiuto">Tocca un giorno per aggiungere il raid scelto sopra; tocca di nuovo per toglierlo. Con il bordo grigio i raid gia' in agenda.</p>
     <div class="mese"><button type="button" id="prev" aria-label="Mese prima">‹</button><b id="meseNome"></b><button type="button" id="next" aria-label="Mese dopo">›</button></div>
     <div class="cal" id="cal"></div>
+    <div class="agenda-lista" id="agenda"></div>
   </section>
 
   <section class="box">
-    <h2>3 · Orari della serata (ora italiana)</h2>
+    <h2>3 · Orari di base (ora italiana)</h2>
+    <p class="aiuto">Valgono per i raid che aggiungi da ora; ogni raid li puo' cambiare qui sotto.</p>
     <div class="orari">
       <label title="Di base mezz'ora prima dell'inizio">Ritrovo<input type="time" id="ritrovo" value="21:00"></label>
       <label>Inizio<input type="time" id="ora" value="21:30"></label>
@@ -107,14 +136,29 @@ const h = new URLSearchParams(location.hash.slice(1));
 const token = h.get("t") || "", cid = h.get("c") || "";
 const oggi = new Date(); oggi.setHours(0, 0, 0, 0);
 const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-const sigla = id => R.RAID.find(r => r.id === id).sigla || R.RAID.find(r => r.id === id).nome.split(/\s+/).map(w => w[0]).join("").toUpperCase();
-const nomeRaid = id => R.RAID.find(r => r.id === id).nome;
+const info = id => R.RAID.find(r => r.id === id) || { nome: id, taglia: 0 };
+const sigla = id => info(id).sigla || info(id).nome.split(/\s+/).map(w => w[0]).join("").toUpperCase();
+const oraIt = ts => new Date(ts * 1000).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" });
+const giornoLungo = k => new Date(k + "T12:00").toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" });
+const meno30 = hhmm => { const m = String(hhmm).match(/^(\d{2}):(\d{2})$/); if (!m) return ""; const t = (+m[1] * 60 + +m[2] - 30 + 1440) % 1440; return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`; };
 let scelto = "hyjal", mese = new Date(oggi.getFullYear(), oggi.getMonth(), 1), inCorso = false;
-let voci = []; // { k, raid, data, stato: ""|"ok"|"bad", msg } - gli orari sono quelli della serata, uguali per tutti
+let AGENDA = [], RESET = Date.UTC(2026, 0, 7, 4, 0) / 1000;
+// voce = un raid da creare: { k, raid, data, cont ("" = nuovo, o numero dell'ID da continuare), ritrovo, ora, fine, insieme, stato, msg }
+let voci = [];
+const modi = {}; // giorno -> "separati" | "parallelo" | "sequenza" (solo se nel giorno ci sono piu' raid da creare)
+const settimana = (data, ora) => Math.floor((Date.parse(`${data}T${ora || "21:30"}`) / 1000 - RESET) / 604800);
+
+// ID gia' usati in agenda (reset il mercoledi'): per "Continua #n"
+function idEsistenti(raid, data, ora) {
+  const s = settimana(data, ora), out = new Map();
+  for (const e of AGENDA) for (const r of e.raids) if (r.raid === raid && r.num && !r.cont && Math.floor((r.ts - RESET) / 604800) === s) out.set(r.num, e.data);
+  return [...out.entries()].sort((a, b) => a[0] - b[0]);
+}
 
 function disegnaRaid() {
   $("raid").innerHTML = R.RAID.map(r => `<button type="button" data-raid="${r.id}" aria-pressed="${scelto === r.id}"><b>${esc(r.nome)}</b><span>${r.taglia} giocatori</span></button>`).join("");
 }
+function tagAgenda(e) { return e.raids.map(r => `${sigla(r.raid)}${r.num || ""}${r.cont ? "c" : ""}`); }
 function disegnaCal() {
   $("meseNome").textContent = mese.toLocaleDateString("it-IT", { month: "long", year: "numeric" });
   $("prev").disabled = mese <= new Date(oggi.getFullYear(), oggi.getMonth(), 1);
@@ -124,29 +168,83 @@ function disegnaCal() {
   html += "<span></span>".repeat(primo);
   for (let g = 1; g <= giorni; g++) {
     const d = new Date(mese.getFullYear(), mese.getMonth(), g), k = iso(d);
-    const qui = voci.filter(v => v.data === k);
-    html += `<button type="button" data-g="${k}" ${d < oggi ? "disabled" : ""} class="${+d === +oggi ? "oggi" : ""} ${qui.length ? "pieno" : ""}" aria-label="${g}${qui.length ? ": " + qui.map(v => nomeRaid(v.raid)).join(", ") : ""}">${g}${qui.map(v => `<span class="tag">${sigla(v.raid)}</span>`).join("")}</button>`;
+    const qui = voci.filter(v => v.data === k && v.stato !== "ok");
+    const ag = AGENDA.filter(e => e.data === k);
+    const etichetta = [...ag.map(e => e.nome + " " + oraIt(e.ts) + " (in agenda)"), ...qui.map(v => info(v.raid).nome + " (da creare)")].join(", ");
+    html += `<button type="button" data-g="${k}" ${d < oggi ? "disabled" : ""} class="${+d === +oggi ? "oggi" : ""} ${qui.length ? "pieno" : ag.length ? "agenda" : ""}" aria-label="${g}${etichetta ? ": " + esc(etichetta) : ""}" title="${esc(etichetta)}">${g}`
+      + ag.flatMap(tagAgenda).map(t => `<span class="tag ag">${esc(t)}</span>`).join("")
+      + qui.map(v => `<span class="tag">${sigla(v.raid)}</span>`).join("") + `</button>`;
   }
   $("cal").innerHTML = html;
+  // agenda del mese sotto il calendario
+  const delMese = AGENDA.filter(e => e.data.startsWith(iso(mese).slice(0, 7)));
+  $("agenda").innerHTML = delMese.length ? `<span class="spiega">In agenda questo mese:</span>` + delMese.map(e =>
+    `<div><span class="q">${esc(new Date(e.data + "T12:00").toLocaleDateString("it-IT", { weekday: "short", day: "numeric" }))}</span>${e.link ? `<a href="${esc(e.link)}" target="_blank" rel="noopener">` : "<span>"}${esc(e.nome)} · ${oraIt(e.ts)}${e.link ? "</a>" : "</span>"}</div>`).join("") : "";
 }
+
+function selectId(v, chiusa) {
+  const es = idEsistenti(v.raid, v.data, v.ora);
+  if (v.cont && !es.some(([n]) => String(n) === String(v.cont))) v.cont = "";
+  return `<label>ID della settimana<select data-f="cont" ${chiusa ? "disabled" : ""}><option value="">Nuovo ID</option>${es.map(([n, d]) =>
+    `<option value="${n}" ${String(v.cont) === String(n) ? "selected" : ""}>Continua #${n} (del ${esc(new Date(d + "T12:00").toLocaleDateString("it-IT", { weekday: "short", day: "numeric" }))})</option>`).join("")}</select></label>`;
+}
+function riga(v, modo, i, n) {
+  const chiusa = v.stato === "ok" || inCorso;
+  const seq = modo === "sequenza";
+  return `<div class="riga ${v.stato}" data-k="${v.k}">
+    <span class="quando">${seq ? `<span class="num">${i + 1}.</span>` : ""}${esc(info(v.raid).nome)}</span>
+    ${v.stato === "ok" ? "<span>✓</span>" : `<button type="button" class="via" data-via="${v.k}" ${inCorso ? "disabled" : ""} aria-label="Togli">✕</button>`}
+    <div class="campi due">
+      <label>Raid<select data-f="raid" ${chiusa ? "disabled" : ""}>${R.RAID.map(r => `<option value="${r.id}" ${r.id === v.raid ? "selected" : ""}>${esc(r.nome)}</option>`).join("")}</select></label>
+      ${selectId(v, chiusa)}
+    </div>
+    ${modo === "separati" ? `<div class="ore3" style="grid-column:1 / -1">${ore(v, chiusa)}</div>` : ""}
+    ${seq && !chiusa ? `<div class="seq">
+      <button type="button" class="su" data-su="${v.k}" ${i === 0 ? "disabled" : ""} title="Prima">↑</button>
+      <button type="button" class="su" data-giu="${v.k}" ${i === n - 1 ? "disabled" : ""} title="Dopo">↓</button>
+      ${i > 0 ? `<label><input type="checkbox" data-f="insieme" ${v.insieme ? "checked" : ""}>parte insieme al precedente (in parallelo)</label>` : "<span>parte all'inizio della serata</span>"}
+    </div>` : ""}
+    ${v.msg ? `<div class="stato">${v.msg}</div>` : ""}
+  </div>`;
+}
+const ore = (v, chiusa, giorno) => `<label>Ritrovo<input type="time" data-f="ritrovo" ${giorno ? `data-giorno="${giorno}"` : ""} value="${esc(v.ritrovo)}" ${chiusa ? "disabled" : ""}></label>
+  <label>Inizio<input type="time" data-f="ora" ${giorno ? `data-giorno="${giorno}"` : ""} value="${esc(v.ora)}" ${chiusa ? "disabled" : ""}></label>
+  <label>Fine<input type="time" data-f="fine" ${giorno ? `data-giorno="${giorno}"` : ""} value="${esc(v.fine)}" ${chiusa ? "disabled" : ""}></label>`;
+const SPIEGA = {
+  separati: "Un signup per ogni raid, ognuno col suo orario.",
+  parallelo: "Partono alla stessa ora: un solo signup, il raid leader sceglie in quale raid va ognuno.",
+  sequenza: "Uno dopo l'altro nella stessa serata: un solo signup con un'ora di inizio e di fine. In gioco gli inviti dei raid dopo il primo li fa partire il referente.",
+};
 function disegnaLista() {
-  voci.sort((a, b) => a.data.localeCompare(b.data));
-  $("lista").innerHTML = voci.length ? voci.map(v => {
-    const quando = new Date(v.data + "T12:00").toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" });
-    const chiusa = v.stato === "ok" || inCorso;
-    return `<div class="riga ${v.stato}" data-k="${v.k}">
-      <span class="quando">${esc(quando)}</span>
-      ${v.stato === "ok" ? "<span>✓</span>" : `<button type="button" class="via" data-via="${v.k}" ${inCorso ? "disabled" : ""} aria-label="Togli">✕</button>`}
-      <div class="campi">
-        <label>Raid<select data-f="raid" ${chiusa ? "disabled" : ""}>${R.RAID.map(r => `<option value="${r.id}" ${r.id === v.raid ? "selected" : ""}>${esc(r.nome)}</option>`).join("")}</select></label>
-      </div>
-      ${v.msg ? `<div class="stato">${v.msg}</div>` : ""}
+  const giorni = [...new Set(voci.map(v => v.data))].sort();
+  $("lista").innerHTML = giorni.length ? giorni.map(g => {
+    const qui = voci.filter(v => v.data === g);
+    const aperti = qui.filter(v => v.stato !== "ok");
+    const modo = aperti.length > 1 ? (modi[g] || "separati") : "separati";
+    const chiuso = inCorso || !aperti.length;
+    return `<div class="giorno">
+      <div class="testa"><b>${esc(giornoLungo(g))}</b>${aperti.length > 1 ? `<div class="modi" role="group" aria-label="Come partono">${["separati", "parallelo", "sequenza"].map(m =>
+        `<button type="button" data-modo="${m}" data-giorno="${g}" aria-pressed="${modo === m}" ${chiuso ? "disabled" : ""}>${{ separati: "Signup separati", parallelo: "In parallelo", sequenza: "In sequenza" }[m]}</button>`).join("")}</div>` : ""}</div>
+      ${aperti.length > 1 ? `<p class="spiega">${SPIEGA[modo]}</p>` : ""}
+      ${modo !== "separati" ? `<div class="ore3">${ore(aperti[0], chiuso, g)}</div>` : ""}
+      ${(modo === "sequenza" ? aperti : qui).map((v, i, l) => riga(v, modo, i, l.length)).join("")}
     </div>`;
   }).join("") : `<p class="vuota">Ancora nessuno: scegli il raid e tocca i giorni nel calendario.</p>`;
-  const daFare = voci.filter(v => v.stato !== "ok").length;
-  const nGiorni = new Set(voci.filter(v => v.stato !== "ok").map(v => v.data)).size;
-  $("crea").textContent = inCorso ? "Creo i raid..." : daFare > 1 ? `Crea ${daFare} raid (${nGiorni} ${nGiorni === 1 ? "canale" : "canali"})` : "Crea raid e canale";
-  $("crea").disabled = inCorso || !daFare;
+  const segnali = signup().length;
+  $("crea").textContent = inCorso ? "Creo i raid..." : segnali ? `Crea ${segnali} ${segnali === 1 ? "signup" : "signup"} (${voci.filter(v => v.stato !== "ok").length} raid)` : "Crea";
+  $("crea").disabled = inCorso || !segnali;
+}
+// i signup da creare: un raid da solo, o i raid di un giorno in parallelo/sequenza
+function signup() {
+  const out = [];
+  for (const g of [...new Set(voci.map(v => v.data))].sort()) {
+    const aperti = voci.filter(v => v.data === g && v.stato !== "ok");
+    if (!aperti.length) continue;
+    const modo = aperti.length > 1 ? (modi[g] || "separati") : "separati";
+    if (modo === "separati") aperti.forEach(v => out.push({ tipo: "solo", data: g, voci: [v] }));
+    else out.push({ tipo: modo, data: g, voci: aperti });
+  }
+  return out;
 }
 function tutto() { disegnaRaid(); disegnaCal(); disegnaLista(); }
 
@@ -156,54 +254,82 @@ document.addEventListener("click", e => {
   if (g && !g.disabled && !inCorso) {
     const k = g.dataset.g, gia = voci.find(v => v.data === k && v.raid === scelto && v.stato !== "ok");
     if (gia) voci = voci.filter(v => v !== gia);
-    else voci.push({ k: Math.random().toString(36).slice(2, 8), raid: scelto, data: k, stato: "", msg: "" });
+    else {
+      // nello stesso giorno un raid aggiunto prende gli orari di quelli gia' scelti (parallelo/sequenza li condividono)
+      const primo = voci.find(v => v.data === k && v.stato !== "ok");
+      voci.push({ k: Math.random().toString(36).slice(2, 8), raid: scelto, data: k, cont: "", ritrovo: primo ? primo.ritrovo : $("ritrovo").value, ora: primo ? primo.ora : $("ora").value || "21:30", fine: primo ? primo.fine : $("fine").value, insieme: false, stato: "", msg: "" });
+    }
     disegnaCal(); disegnaLista(); return;
+  }
+  const m = e.target.closest("[data-modo]"); if (m && !m.disabled) { modi[m.dataset.giorno] = m.dataset.modo; disegnaLista(); return; }
+  const su = e.target.closest("[data-su],[data-giu]");
+  if (su && !su.disabled) {
+    const v = voci.find(x => x.k === (su.dataset.su || su.dataset.giu));
+    const l = voci.filter(x => x.data === v.data && x.stato !== "ok"), i = l.indexOf(v), j = su.dataset.su ? i - 1 : i + 1;
+    const a = voci.indexOf(l[i]), b = voci.indexOf(l[j]);
+    [voci[a], voci[b]] = [voci[b], voci[a]];
+    voci.filter(x => x.data === v.data && x.stato !== "ok")[0].insieme = false;
+    disegnaLista(); return;
   }
   const x = e.target.closest("[data-via]");
   if (x) { voci = voci.filter(v => v.k !== x.dataset.via); disegnaCal(); disegnaLista(); }
 });
 document.addEventListener("change", e => {
-  const riga = e.target.closest(".riga"), f = e.target.dataset.f; if (!riga || !f) return;
-  const v = voci.find(x => x.k === riga.dataset.k); if (!v) return;
-  v[f] = e.target.value;
-  if (f === "raid") disegnaCal();
+  const f = e.target.dataset.f; if (!f) return;
+  const val = e.target.type === "checkbox" ? e.target.checked : e.target.value;
+  // orari del giorno (parallelo/sequenza): valgono per tutti i raid di quel giorno
+  const quali = e.target.dataset.giorno ? voci.filter(v => v.data === e.target.dataset.giorno && v.stato !== "ok")
+    : [voci.find(v => v.k === (e.target.closest(".riga") || {}).dataset?.k)].filter(Boolean);
+  for (const v of quali) {
+    v[f] = val;
+    if (f === "ora") v.ritrovo = meno30(val) || v.ritrovo; // cambiando l'inizio, il ritrovo va a mezz'ora prima
+    if (f === "raid") v.cont = "";
+  }
+  if (f === "ora" || f === "raid") { disegnaCal(); disegnaLista(); }
+  else if (f === "ritrovo" || f === "fine") { /* niente da ridisegnare */ }
 });
 $("prev").onclick = () => { mese = new Date(mese.getFullYear(), mese.getMonth() - 1, 1); disegnaCal(); };
 $("next").onclick = () => { mese = new Date(mese.getFullYear(), mese.getMonth() + 1, 1); disegnaCal(); };
+$("ora").addEventListener("change", () => { $("ritrovo").value = meno30($("ora").value) || $("ritrovo").value; });
 
 function esito(html, ok) { const x = $("esito"); x.hidden = false; x.className = "esito " + (ok ? "ok" : "bad"); x.innerHTML = html; }
+async function caricaAgenda() {
+  try {
+    const r = await fetch(`${R.RELAY}/raid/agenda?t=${encodeURIComponent(token)}&c=${encodeURIComponent(cid)}`);
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.errore || r.status);
+    AGENDA = d.eventi || []; if (d.reset) RESET = d.reset;
+  } catch (err) { esito("Non riesco a leggere l'agenda: " + esc(err.message), false); }
+  tutto();
+}
 $("crea").onclick = async () => {
   if (!token || !cid) return esito("Serve il link del bot: su Discord scrivi <b>/raid crea</b>.", false);
-  inCorso = true; $("esito").hidden = true; disegnaLista();
-  // i raid dello stesso giorno vanno insieme: un canale e un'unica lista di iscritti per il giorno
-  const giorni = [...new Set(voci.filter(x => x.stato !== "ok").map(x => x.data))].sort();
-  for (const giorno of giorni) {
-    const quelli = voci.filter(x => x.data === giorno && x.stato !== "ok");
-    quelli.forEach(v => { v.stato = ""; v.msg = "Creo..."; });
+  inCorso = true; $("esito").hidden = true;
+  const lista = signup();
+  disegnaLista();
+  for (const s of lista) {
+    s.voci.forEach(v => { v.stato = ""; v.msg = "Creo..."; });
     disegnaLista();
+    const v0 = s.voci[0];
+    let passo = 0;
+    const raids = s.voci.map((v, i) => { if (i > 0 && !(s.tipo === "sequenza" && v.insieme)) passo++; return { raid: v.raid, cont: v.cont ? +v.cont : null, passo: s.tipo === "sequenza" ? passo : 0 }; });
     try {
       const res = await fetch(R.RELAY + "/raid/nuovo", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ t: token, c: cid, data: giorno, ora: $("ora").value || "21:30", ritrovo: $("ritrovo").value, fine: $("fine").value, chiusura: $("chiusura").value, note: $("note").value, raids: quelli.map(v => ({ raid: v.raid })) }) });
+        body: JSON.stringify({ t: token, c: cid, data: s.data, tipo: s.tipo, ora: v0.ora || "21:30", ritrovo: v0.ritrovo, fine: v0.fine, chiusura: $("chiusura").value, note: $("note").value, raids }) });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(d.errore || res.status);
-      const testo = `${d.canale ? `Canale <b>#${esc(d.canale)}</b> creato. ` : d.aggiunto ? "Aggiunto al canale gia' aperto per questo giorno, con il suo orario (gli altri raid della serata tengono il loro). " : ""}<a href="${esc(d.link)}">Apri su Discord</a>${d.avviso ? `<br>${esc(d.avviso)}` : ""}`;
-      quelli.forEach(v => { v.stato = "ok"; v.msg = testo; });
-    } catch (err) { quelli.forEach(v => { v.stato = "bad"; v.msg = "Non riuscito: " + esc(err.message); }); }
+      const testo = `<b>${esc(d.nome || "")}</b>: ${d.canale ? `canale <b>#${esc(d.canale)}</b> creato. ` : ""}<a href="${esc(d.link)}" target="_blank" rel="noopener">Apri su Discord</a>${d.avviso ? `<br>${esc(d.avviso)}` : ""}`;
+      s.voci.forEach(v => { v.stato = "ok"; v.msg = testo; });
+    } catch (err) { s.voci.forEach(v => { v.stato = "bad"; v.msg = "Non riuscito: " + esc(err.message); }); }
+    // l'agenda nuova serve ai signup dopo (es. "Continua" di un ID appena creato)
+    await caricaAgenda();
   }
-  inCorso = false; disegnaCal(); disegnaLista();
+  inCorso = false; tutto();
   const male = voci.filter(v => v.stato === "bad").length;
-  esito(male ? `${male} raid non creati: controlla l'errore sulla riga e premi di nuovo Crea.` : "Fatto! Tutti i raid sono su Discord: un canale per ogni giorno.", !male);
+  esito(male ? `${male} raid non creati: controlla l'errore sulla riga e premi di nuovo Crea.` : `Fatto! ${lista.length === 1 ? "Il signup e' su Discord." : `I ${lista.length} signup sono su Discord, ognuno nel suo canale.`}`, !male);
 };
-if (!token || !cid) esito("Serve il link del bot: su Discord scrivi <b>/raid crea</b>.", false);
-tutto();
-
-// cambiando l'inizio, il ritrovo va da solo a mezz'ora prima (resta modificabile a mano)
-$("ora").addEventListener("change", () => {
-  const m = String($("ora").value).match(/^(\d{2}):(\d{2})$/); if (!m) return;
-  const t = (+m[1] * 60 + +m[2] - 30 + 1440) % 1440;
-  $("ritrovo").value = `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
-  $("ritrovo").dispatchEvent(new Event("input", { bubbles: true }));
-});
+if (!token || !cid) { esito("Serve il link del bot: su Discord scrivi <b>/raid crea</b>.", false); tutto(); }
+else caricaAgenda();
 </script>
 
 </html>

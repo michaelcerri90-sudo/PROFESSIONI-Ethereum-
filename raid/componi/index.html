@@ -53,6 +53,7 @@ p{margin:0}
 .chip .segno{flex:none;width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;line-height:1}
 .chip .segno.ok{background:var(--ok);color:#06200a}
 .chip .segno.meta{color:#f0c040;font-size:18px}
+.chip .idsalv{flex:none;font-size:11px;font-weight:700;line-height:1;padding:2px 4px;border-radius:3px;background:#3a2f00;color:var(--gold);border:1px solid var(--gold);cursor:help}
 .refsel{position:relative;font-size:16px}
 .refsel summary{cursor:pointer;list-style:none;padding:4px 8px;border:1px solid var(--line);border-radius:4px;background:var(--bg);max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .refsel summary::after{content:" ▾";color:var(--muted)}
@@ -192,7 +193,11 @@ const raidDi = t => {
   const b = (EV.raids || [])[0] || {};
   return { k: "~" + x.id, raid: x.id, raidNome: x.nome, taglia: x.taglia, ts: b.ts, ritrovo: b.ritrovo };
 };
-const sigla = r => ((R.RAID.find(x => x.nome === r.raidNome) || {}).sigla) || r.raidNome.split(/\s+/).map(w => w[0]).join("").toUpperCase();
+const sigla = r => (((R.RAID.find(x => x.nome === r.raidNome) || {}).sigla) || r.raidNome.split(/\s+/).map(w => w[0]).join("").toUpperCase()) + (r.num ? r.num : "");
+// nome con l'ID della settimana: "Hyjal Summit #1 (continua)"
+const nomeR = r => `${r.raidNome}${r.num ? " #" + r.num : ""}${r.cont ? " (continua)" : ""}`;
+// raid in sequenza dopo il primo: in gioco gli inviti li fa partire il referente
+const inSequenzaDopo = r => EV.tipo === "sequenza" && (r.passo || 0) > Math.min(...EV.raids.map(x => x.passo || 0));
 const oraIt = ts => new Date(ts * 1000).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" });
 // "Cornelius, Karithan" / "Cornelius Karithan" -> ["Cornelius", "Karithan"] (nomi dei personaggi in gioco)
 // referenti separati da virgole: lo spazio fa parte del nome su Forever ("Cornelius Calis")
@@ -221,15 +226,31 @@ function legaRaid(t, id, k) {
   }
 }
 
-// lockout (reset il mercoledi'): stesso personaggio confermato nello stesso raid in un'altra run della settimana
+// lockout (reset il mercoledi'): stesso personaggio confermato nello stesso raid ma con un altro ID della settimana
+// (la "continua" dello stesso ID va bene: e' lo stesso salvataggio)
 const giornoBreve = ts => new Date(ts * 1000).toLocaleDateString("it-IT", { weekday: "short", day: "numeric", month: "numeric", timeZone: "Europe/Rome" });
-function pericolo(u, raidTipo) {
-  const fuori = ((EV.altrove || {})[u] || []).filter(c => c.raid === raidTipo).map(c => `${c.raidNome} di ${giornoBreve(c.ts)}`);
-  const qui = comp.raids.filter(t => { const r = raidDi(t); return r && r.raid === raidTipo && t.gruppi.flat().includes(u); }).length;
+function pericolo(u, rd) {
+  const fuori = ((EV.altrove || {})[u] || []).filter(c => c.raid === rd.raid && !(c.num && rd.num && c.num === rd.num)).map(c => `${c.raidNome} di ${giornoBreve(c.ts)}`);
+  const qui = comp.raids.filter(t => { const r = raidDi(t); return r && r.raid === rd.raid && t.gruppi.flat().includes(u); }).length;
   if (qui > 1) fuori.push("due run di questo raid qui");
   return fuori.length ? fuori : null;
 }
-const segnoPericolo = l => l ? `<span class="peric" title="Gia' confermato questa settimana (reset il mercoledi'): ${esc(l.join(", "))}">⚠️</span>` : "";
+// piu' ID dello stesso raid in questo evento (es. Hyjal #1 e #2 in continua in parallelo): sulla scheda di chi
+// e' gia' salvato su uno di quegli ID compare il tag con l'ID, cosi' il raid leader sa dove metterlo. Solo se c'e' il dubbio.
+function idSalvato(u) {
+  const tipi = {};
+  for (const r of EV.raids || []) (tipi[r.raid] = tipi[r.raid] || []).push(r);
+  const tag = [];
+  for (const l of Object.values(tipi)) {
+    if (l.length < 2) continue;
+    for (const c of (EV.altrove || {})[u] || []) {
+      const r = l.find(x => x.num && c.num === x.num && c.raid === x.raid);
+      if (r && !tag.some(t => t.k === r.k)) tag.push(r);
+    }
+  }
+  return tag.map(r => `<span class="idsalv" title="Salvato su ${esc(nomeR(r).replace(" (continua)", ""))}: mettilo in quel raid">${esc(sigla(r))}</span>`).join("");
+}
+const segnoPericolo = l => l ? `<span class="peric" title="Salvato su un altro ID questa settimana (reset il mercoledi'): ${esc(l.join(", "))}">⚠️</span>` : "";
 
 function posti(u) {
   const l = [];
@@ -280,13 +301,13 @@ function chip(u, opzioni = {}) {
   const toggle = altra ? `<button class="sw" type="button" data-sw="${esc(u)}" data-swr="${opzioni.r}" title="Passa a ${esc(infoSpec(altra).nome)}">⇄</button>` : "";
   if (!opzioni.pool) {
     return `<div class="${classi}" style="--c:${colore(u)}" draggable="true" data-u="${esc(u)}" title="${esc((x.discord || "") + " · " + sp.nome + (fuori ? " · non si e' segnato a questo raid" : ""))}">
-      ${segnoPericolo(raidDi(opzioni.tab || {}) ? pericolo(u, raidDi(opzioni.tab).raid) : null)}<span class="n">${esc(x.nome)}</span>${grado(u)}${ic(k)}${toggle}</div>`;
+      ${segnoPericolo(raidDi(opzioni.tab || {}) ? pericolo(u, raidDi(opzioni.tab)) : null)}<span class="n">${esc(x.nome)}</span>${idSalvato(u)}${grado(u)}${ic(k)}${toggle}</div>`;
   }
   const dov = posti(u);
   const tabMie = comp.raids.map((t, r) => r).filter(r => !comp.raids[r].k || x.raids.includes(comp.raids[r].k));
   const dentro = new Set(dov.map(d => d.r)).size;
-  const serve = Math.max(1, tabMie.length);
-  const dove = dov.map(d => `${raidDi(comp.raids[d.r]) ? raidDi(comp.raids[d.r]).raidNome : "Raid " + (d.r + 1)}${d.panca != null ? " (panchina)" : ""}`).join(", ");
+  const serve = EV.tipo === "parallelo" ? 1 : Math.max(1, tabMie.length);
+  const dove = dov.map(d => `${raidDi(comp.raids[d.r]) ? nomeR(raidDi(comp.raids[d.r])) : "Raid " + (d.r + 1)}${d.panca != null ? " (panchina)" : ""}`).join(", ");
   const segno = !dentro ? "" : dentro >= serve ? `<span class="segno ok" title="In tutti i suoi raid: ${esc(dove)}">✔</span>` : `<span class="segno meta" title="Solo in: ${esc(dove)}">●</span>`;
   const stato = x.stato === "ritardo" ? "⏰" : x.stato === "forse" ? "forse" : "";
   const multi = (EV.raids || []).length > 1;
@@ -297,7 +318,7 @@ function chip(u, opzioni = {}) {
   const campo = campoDi(u).map(c => `<img class="ic cpi" src="${R.ICO(c.icona)}" alt="" title="${esc(`Buff del campo: ${c.nome} (${c.prof}), al posto di ${nomeSostituito(c)}`)}" loading="lazy">`).join("");
   const buff = buffCl + (campo ? `<span class="sep"></span>${campo}` : "");
   return `<div class="${classi} pool" style="--c:${colore(u)}" draggable="true" data-u="${esc(u)}" title="${esc(x.discord || "")}">
-    <div class="r1">${segno}${segnoPericolo([...new Set((EV.raids || []).filter(r => x.raids.includes(r.k)).flatMap(r => pericolo(u, r.raid) || []))].join(", ") ? [...new Set((EV.raids || []).filter(r => x.raids.includes(r.k)).flatMap(r => pericolo(u, r.raid) || []))] : null)}<span class="n">${esc(x.nome)}</span>${grado(u)}${ic(x.spec, k === x.spec ? " attiva" : "")}${x.alt ? ic(x.alt, k === x.alt ? " attiva" : "") : ""}<span class="tag">${tag}</span>${toggle}</div>
+    <div class="r1">${segno}${segnoPericolo([...new Set((EV.raids || []).filter(r => x.raids.includes(r.k)).flatMap(r => pericolo(u, r) || []))].join(", ") ? [...new Set((EV.raids || []).filter(r => x.raids.includes(r.k)).flatMap(r => pericolo(u, r) || []))] : null)}<span class="n">${esc(x.nome)}</span>${idSalvato(u)}${grado(u)}${ic(x.spec, k === x.spec ? " attiva" : "")}${x.alt ? ic(x.alt, k === x.alt ? " attiva" : "") : ""}<span class="tag">${tag}</span>${toggle}</div>
     ${buff ? `<div class="r2">${buff}</div>` : ""}</div>`;
 }
 
@@ -394,9 +415,9 @@ function disegnaBoard() {
     membri.forEach(u => { const ru = infoSpec(specDi(u, r)).ruolo; ruoli[ru === "T" || ru === "H" ? ru : "D"]++; });
     const pres = buffPresenti(membri, r);
     const rd = raidDi(raid);
-    const titolo = rd ? esc(rd.raidNome) : `Raid ${r + 1}`;
+    const titolo = rd ? esc(nomeR(rd)) : `Raid ${r + 1}`;
     // tendina per cambiare raid: i raid del giorno (con l'orario se ce n'e' piu' d'uno) e gli altri raid
-    const delGiorno = (EV.raids || []).map(x => ({ v: "k:" + x.k, t: `${x.raidNome} (${x.taglia})${multi ? " · " + oraIt(x.ts) : ""}`, s: rd && rd.k === x.k }));
+    const delGiorno = (EV.raids || []).map(x => ({ v: "k:" + x.k, t: `${nomeR(x)} (${x.taglia})${multi && EV.tipo !== "sequenza" ? " · " + oraIt(x.ts) : ""}`, s: rd && rd.k === x.k }));
     const altri = RAID_ORD.filter(x => !(EV.raids || []).some(y => y.raid === x.id)).map(x => ({ v: "id:" + x.id, t: `${x.nome} (${x.taglia})`, s: rd && rd.k === "~" + x.id }));
     const scegli = `<select class="perraid" data-perraid="${r}" title="Che raid e' questa tabella">${[...delGiorno, ...altri].map(o => `<option value="${o.v}" ${o.s ? "selected" : ""}>${esc(o.t)}</option>`).join("")}</select>`;
     // lista dei consumabili (pagina /consumabili degli officer): se per questo raid ce n'e' una sola, e' gia' scelta
@@ -533,7 +554,7 @@ $("bozza").onclick = async () => {
 $("pubblica").onclick = () => {
   if (!comp.raids.some(r => r.gruppi.flat().some(Boolean))) return esito("Metti almeno un giocatore in un raid prima di pubblicare.", false);
   // senza referenti gli inviti automatici in gioco li fa solo l'ERT di chi pubblica
-  const senza = comp.raids.filter(r => r.gruppi.flat().some(Boolean) && !String(r.ref || "").trim()).map(r => raidDi(r) ? raidDi(r).raidNome : "un raid");
+  const senza = comp.raids.filter(r => r.gruppi.flat().some(Boolean) && !String(r.ref || "").trim()).map(r => raidDi(r) ? nomeR(raidDi(r)) : "un raid");
   if (senza.length && !confirm(`${senza.join(", ")}: nessun referente.\n\nGli inviti automatici in gioco (ERT) li farai solo tu, dal tuo personaggio. Pubblico lo stesso?\n\n(Annulla e scegli i referenti nella tendina "Referenti" del raid.)`)) return;
   if (!PUBBLICATO && !$("consumabili").value) $("consumabili").value = "- Flask o elisir principale\n- Pozioni di cura e di mana\n- Cibo con buff\n- Bende\n- Reagenti per i buff (candele, polveri)";
   $("dlg").showModal();
@@ -595,9 +616,9 @@ function mostraAddon(r) {
   preparaCampo();
   const nome = u => iscritto(u).nome.replace(/[|;,+=]/g, "");
   const campo = Object.entries(raid.campo.porta).map(([u, l]) => `${nome(u)}=${l.map(id => R.CAMPO.find(c => c.id === id).nome).join("+")}`).join(",");
-  const riga = ["RE1", `${EV.id}-${r + 1}`, `${rd.raidNome}${stessi ? " " + (r + 1) : ""}`, rd.ts, ritrovo, ref,
-    raid.gruppi.map(nomi).join(";"), nomi(raid.panca || [])].concat(raid.cons ? [campo, raid.cons,
-      raid.gruppi.flat().concat(raid.panca || []).filter(Boolean).map(u => `${nome(u)}=${String(specDi(u, r) || iscritto(u).classe || "").replace(/[|;,=+]/g, "")}`).join(",")]
+  const specs = raid.cons ? raid.gruppi.flat().concat(raid.panca || []).filter(Boolean).map(u => `${nome(u)}=${String(specDi(u, r) || iscritto(u).classe || "").replace(/[|;,=+]/g, "")}`).join(",") : "";
+  const riga = ["RE1", `${EV.id}-${r + 1}`, `${nomeR(rd)}${stessi ? " " + (r + 1) : ""}`.replace(/[|]/g, ""), rd.ts, ritrovo, ref,
+    raid.gruppi.map(nomi).join(";"), nomi(raid.panca || [])].concat(inSequenzaDopo(rd) ? [campo, raid.cons || "", specs, "M"] : raid.cons ? [campo, raid.cons, specs]
       : campo ? [campo] : []).join("|");
   $("addonTxt").value = riga;
   $("dlgAddon").showModal();

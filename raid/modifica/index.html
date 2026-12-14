@@ -69,9 +69,11 @@ input,select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid
   </section>
 
   <section class="box">
-    <h2>Fine della serata (ora italiana)</h2>
-    <p class="muted" style="margin:0 0 8px">Ritrovo e inizio sono di ogni raid, qui sotto: per i raid in fila (es. Onyxia e poi Hyjal) metti l'inizio di ognuno.</p>
+    <h2>Orari (ora italiana)</h2>
+    <p class="muted" style="margin:0 0 8px" id="oriAiuto">Ritrovo e inizio sono di ogni raid, qui sotto.</p>
     <div class="orari">
+      <label id="lRit" hidden title="Di base mezz'ora prima dell'inizio">Ritrovo<input type="time" id="ritrovoS"></label>
+      <label id="lOra" hidden>Inizio<input type="time" id="oraS"></label>
       <label>Fine<input type="time" id="fine"></label>
     </div>
     <label style="margin-top:10px" title="Dopo la chiusura chi si iscrive finisce in riserva (0 = mai)">Chiusura iscrizioni: ore prima dell'inizio<input type="number" id="chiusura" min="0" max="168" step="1" value="24"></label>
@@ -104,6 +106,9 @@ const oraIt = ts => new Date(ts * 1000).toLocaleTimeString("it-IT", { hour: "2-d
 const giornoIt = ts => new Date(ts * 1000).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
 let EV = null, giorno = null, giornoPrima = null, mese = new Date(oggi.getFullYear(), oggi.getMonth(), 1);
 let righe = []; // { k (vuoto se nuova), raid, ritrovo, ora } - ogni raid ha i suoi orari
+// parallelo e sequenza: un solo signup con un'ora sola per tutti i raid
+const condivisi = () => EV && (EV.tipo === "parallelo" || EV.tipo === "sequenza");
+const nomeR = r => `${(R.RAID.find(x => x.id === r.raid) || { nome: r.raid }).nome}${r.num ? " #" + r.num : ""}${r.cont ? " (continua)" : ""}`;
 const iscrittiA = k => new Set(Object.values(EV.unita || {}).filter(x => x.raids.includes(k)).map(x => x.u)).size;
 
 function disegnaCal() {
@@ -123,10 +128,10 @@ function disegnaLista() {
     const quanti = r.k ? iscrittiA(r.k) : 0;
     return `<div class="riga ${r.k ? "" : "nuova"}" data-n="${n}">
       <label>Raid<select data-f="raid">${R.RAID.map(x => `<option value="${x.id}" ${x.id === r.raid ? "selected" : ""}>${esc(x.nome)}</option>`).join("")}</select></label>
-      <label title="Di base mezz'ora prima dell'inizio">Ritrovo<input type="time" data-f="ritrovo" value="${esc(r.ritrovo)}"></label>
-      <label>Inizio<input type="time" data-f="ora" value="${esc(r.ora)}"></label>
+      ${condivisi() ? "<span></span><span></span>" : `<label title="Di base mezz'ora prima dell'inizio">Ritrovo<input type="time" data-f="ritrovo" value="${esc(r.ritrovo)}"></label>
+      <label>Inizio<input type="time" data-f="ora" value="${esc(r.ora)}"></label>`}
       <button type="button" class="via" data-via="${n}" ${righe.length < 2 ? "disabled title=\"Serve almeno un raid\"" : ""} aria-label="Togli">✕</button>
-      <span class="info">${r.k ? `${quanti} iscritti: restano anche se cambi raid, giorno o orari` : "Nuovo: chi era segnato a tutti i raid del giorno viene segnato anche qui"}</span>
+      <span class="info">${r.k ? `<b>${esc(nomeR(r))}</b> · ${quanti} iscritti: restano anche se cambi raid, giorno o orari` : `Nuovo, prende il primo ID libero della settimana${EV && EV.tipo === "sequenza" ? " e va in fondo alla sequenza" : ""}: chi era segnato a tutti i raid viene segnato anche qui`}</span>
     </div>`;
   }).join("");
   $("aggiungi").innerHTML = R.RAID.map(x => `<button type="button" data-add="${x.id}">+ ${esc(x.nome)}</button>`).join(" ");
@@ -136,7 +141,7 @@ function tutto() { disegnaCal(); disegnaLista(); }
 document.addEventListener("click", e => {
   const g = e.target.closest("[data-g]"); if (g && !g.disabled) { giorno = g.dataset.g; disegnaCal(); return; }
   // raid aggiunto: di base parte all'ora dell'ultimo raid della serata (cambiala se viene dopo, es. Hyjal dopo Onyxia)
-  const a = e.target.closest("[data-add]"); if (a) { const u = righe[righe.length - 1] || {}; righe.push({ k: "", raid: a.dataset.add, ora: u.ora || "21:30", ritrovo: "" }); disegnaLista(); return; }
+  const a = e.target.closest("[data-add]"); if (a) { const u = righe[righe.length - 1] || {}; righe.push({ k: "", raid: a.dataset.add, ora: u.ora || "21:30", ritrovo: u.ritrovo || "" }); disegnaLista(); return; }
   const v = e.target.closest("[data-via]");
   if (v && !v.disabled) {
     const r = righe[+v.dataset.via], quanti = r.k ? iscrittiA(r.k) : 0;
@@ -156,6 +161,11 @@ document.addEventListener("change", e => {
     riga.querySelector('[data-f="ritrovo"]').value = r.ritrovo;
   }
 });
+$("oraS").addEventListener("change", () => {
+  const m = String($("oraS").value).match(/^(\d{2}):(\d{2})$/); if (!m) return;
+  const t = (+m[1] * 60 + +m[2] - 30 + 1440) % 1440;
+  $("ritrovoS").value = `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
+});
 $("prev").onclick = () => { mese = new Date(mese.getFullYear(), mese.getMonth() - 1, 1); disegnaCal(); };
 $("next").onclick = () => { mese = new Date(mese.getFullYear(), mese.getMonth() + 1, 1); disegnaCal(); };
 
@@ -164,7 +174,7 @@ $("salva").onclick = async () => {
   $("salva").disabled = true; esito("Salvo...", true);
   try {
     const res = await fetch(R.RELAY + "/raid/modifica", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ t: token, id: evId, data: giorno, fine: $("fine").value, chiusura: $("chiusura").value, note: $("note").value, raids: righe.map(r => ({ k: r.k || undefined, raid: r.raid, ora: r.ora || "21:30", ritrovo: r.ritrovo || "" })) }) });
+      body: JSON.stringify({ t: token, id: evId, data: giorno, fine: $("fine").value, chiusura: $("chiusura").value, note: $("note").value, raids: righe.map(r => ({ k: r.k || undefined, raid: r.raid, ora: (condivisi() ? $("oraS").value : r.ora) || "21:30", ritrovo: (condivisi() ? $("ritrovoS").value : r.ritrovo) || "" })) }) });
     const d = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(d.errore || res.status);
     esito(`Salvato! Il messaggio del raid e' aggiornato e nel canale c'e' un avviso per chi e' gia' segnato. <a href="${esc(d.link)}">Apri su Discord</a>`, true);
@@ -181,7 +191,10 @@ async function carica() {
   giorno = giornoPrima = d.data || giornoIt(d.ts);
   const [y, m] = giorno.split("-").map(Number);
   mese = new Date(y, m - 1, 1);
-  righe = d.raids.map(x => ({ k: x.k, raid: x.raid, ora: oraIt(x.ts), ritrovo: x.ritrovo ? oraIt(x.ritrovo) : "" }));
+  righe = d.raids.map(x => ({ k: x.k, raid: x.raid, num: x.num, cont: x.cont, ora: oraIt(x.ts), ritrovo: x.ritrovo ? oraIt(x.ritrovo) : "" }));
+  $("lRit").hidden = $("lOra").hidden = !condivisi();
+  $("oraS").value = oraIt(d.ts); $("ritrovoS").value = d.ritrovo ? oraIt(d.ritrovo) : "";
+  $("oriAiuto").textContent = d.tipo === "sequenza" ? "Raid in sequenza: un'ora di inizio e di fine per tutta la serata." : d.tipo === "parallelo" ? "Raid in parallelo: partono tutti alla stessa ora." : "Ritrovo e inizio sono di ogni raid, qui sotto.";
   $("fine").value = d.fine ? oraIt(d.fine) : ""; $("chiusura").value = d.chiusuraOre != null ? d.chiusuraOre : 0;
   $("note").value = d.note || "";
   $("titolo").textContent = d.raidNome;
