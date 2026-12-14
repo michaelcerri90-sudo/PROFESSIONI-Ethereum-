@@ -658,9 +658,9 @@ function mostraAddon(r) {
   preparaCampo();
   const nome = u => iscritto(u).nome.replace(/[|;,+=]/g, "");
   const campo = Object.entries(raid.campo.porta).map(([u, l]) => `${nome(u)}=${l.map(id => R.CAMPO.find(c => c.id === id).nome).join("+")}`).join(",");
-  const specs = raid.cons ? raid.gruppi.flat().concat(raid.panca || []).filter(Boolean).map(u => `${nome(u)}=${String(specDi(u, r) || iscritto(u).classe || "").replace(/[|;,=+]/g, "")}`).join(",") : "";
+  const specs = raid.gruppi.flat().concat(raid.panca || []).filter(Boolean).map(u => `${nome(u)}=${String(specDi(u, r) || iscritto(u).classe || "").replace(/[|;,=+]/g, "")}`).join(",");
   const riga = ["RE1", `${EV.id}-${r + 1}`, `${nomeR(rd)}${stessi ? " " + (r + 1) : ""}`.replace(/[|]/g, ""), rd.ts, ritrovo, ref,
-    raid.gruppi.map(nomi).join(";"), nomi(raid.panca || [])].concat(aMano(rd) ? [campo, raid.cons || "", specs, "M"] : raid.cons ? [campo, raid.cons, specs]
+    raid.gruppi.map(nomi).join(";"), nomi(raid.panca || [])].concat(aMano(rd) ? [campo, raid.cons || "", specs, "M"] : raid.cons || specs ? [campo, raid.cons || "", specs]
       : campo ? [campo] : []).join("|");
   $("addonTxt").value = riga;
   $("dlgAddon").showModal();
