@@ -60,6 +60,14 @@ p{margin:0}
 .chip .rt.manca,.chip .rt.bad,.chip.conflitto .rt{background:#9e2a20;border-color:var(--bad);color:#fff}
 .chip.conflitto{border-color:var(--bad);border-left-color:var(--bad)}
 .chip .tri{flex:none;color:var(--bad);font-size:15px;line-height:1;cursor:help}
+.poolhd{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.btn.min.on{border-color:var(--gold);color:var(--gold)}
+.chip.assente{border-style:dashed;border-left-style:solid;cursor:default}
+.chip.assente .d{color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.chip.assente .tag span{font-size:11px;font-weight:700;line-height:1;padding:2px 5px;border-radius:3px;white-space:nowrap}
+.chip.assente .run{background:#3a2f00;color:var(--gold);border:1px solid var(--gold)}
+.chip.assente .no{color:var(--muted);border:1px solid var(--line)}
+.chip.assente .si{color:var(--ok);border:1px solid var(--ok)}
 .refsel{position:relative;font-size:16px}
 .refsel summary{cursor:pointer;list-style:none;padding:4px 8px;border:1px solid var(--line);border-radius:4px;background:var(--bg);max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .refsel summary::after{content:" ▾";color:var(--muted)}
@@ -178,7 +186,7 @@ const hash = new URLSearchParams(location.hash.slice(1));
 const token = hash.get("t") || "", evId = hash.get("e") || "";
 // EV.unita: una voce per giocatore+personaggio ({ u, nome, classe, spec, alt, off, stato, raids:[k] }).
 // Chi fa due raid dello stesso giorno con lo stesso personaggio puo' stare in tutte e due le tabelle (una volta per tabella).
-let EV = null, comp = { raids: [], panchina: [], spec: {} }, sel = null, sporco = false;
+let EV = null, comp = { raids: [], panchina: [], spec: {} }, sel = null, sporco = false, mostraAssenti = false;
 let REFERENTI = []; // personaggi di chi ha il ruolo dei referenti su Discord
 
 const iscritto = u => EV.unita[u];
@@ -432,7 +440,17 @@ function disegnaPool() {
   }
   const assenti = Object.values(EV.iscritti).filter(x => x.stato === "no");
   if (assenti.length) html += `<h3>Assenti<span>${assenti.length}</span></h3><p class="muted">${assenti.map(x => esc((Object.values(x.per || {}).find(Boolean) || x.pg || {}).nome || x.discord)).join(", ")}</p>`;
-  $("pool").innerHTML = `<h2>Iscritti</h2>` + (html || `<p class="muted">Ancora nessun iscritto.</p>`);
+  // salvati su un ID di questo planner che non si sono segnati (bottone "Mostra assenti")
+  const sa = EV.salvatiAssenti || [];
+  const idQui = new Set(EV.raids.filter(r => r.num).map(r => r.raid + "#" + r.num));
+  if (mostraAssenti && sa.length) html += `<h3>Salvati nell'ID, non segnati<span>${sa.length}</span></h3>` + sa.map(a => {
+    const c = (R.CLASSI[a.classe] || {}).colore || "#999";
+    const run = idQui.size > 1 ? a.run.map(x => `<span class="run" title="${esc(`Salvato su ${x.raidNome} di ${giornoBreve(x.ts)}`)}">${esc(tipoSigla(x.raid) + x.num)} · ${esc(giornoBreve(x.ts))}</span>`).join("") : "";
+    const extra = (a.altrove || []).map(g => `<span class="si" title="${esc(`Segnato a ${tipoSigla(g.raid)}${g.num} di ${giornoBreve(g.ts)}: fa l'ID quel giorno`)}">segnato ${esc(giornoBreve(g.ts))}</span>`).join("") + (a.no ? `<span class="no">ha detto no</span>` : "") + (a.con.length ? `<span class="no" title="Si e' segnato con un altro personaggio">segnato con ${esc(a.con.join(", "))}</span>` : "");
+    return `<div class="chip pool assente" style="--c:${c}" title="${esc(a.discord || "")}"><div class="r1"><span class="n">${esc(a.nome)}</span>${a.discord && a.discord !== a.nome ? `<span class="d">${esc(a.discord)}</span>` : ""}<span class="tag">${extra}${run}</span></div></div>`;
+  }).join("");
+  const bott = sa.length ? `<button class="btn min${mostraAssenti ? " on" : ""}" type="button" id="mostraAssenti">${mostraAssenti ? "Nascondi" : "Mostra"} assenti (${sa.length})</button>` : "";
+  $("pool").innerHTML = `<div class="poolhd"><h2>Iscritti</h2>${bott}</div>` + (html || `<p class="muted">Ancora nessun iscritto.</p>`);
 }
 
 function buffPresenti(membri, r) {
@@ -596,6 +614,7 @@ document.addEventListener("change", e => {
 });
 document.addEventListener("click", e => {
   if (e.target.closest("select, input, .refsel")) return;
+  if (e.target.closest("#mostraAssenti")) { mostraAssenti = !mostraAssenti; disegnaPool(); return; }
   const bls = e.target.closest("[data-blscegli]");
   if (bls) {
     const [r, i, id] = bls.dataset.blscegli.split(","), t = comp.raids[+r], l = sceltaBl(t), j = l.indexOf(id);
