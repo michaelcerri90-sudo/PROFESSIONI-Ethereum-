@@ -53,6 +53,7 @@ p{margin:0}
 .chip .segno{flex:none;width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;line-height:1}
 .chip .segno.ok{background:var(--ok);color:#06200a}
 .chip .segno.meta{color:#f0c040;font-size:18px}
+.chip .excl{flex:none;font-size:13px;font-weight:800;line-height:1;color:#ff5a4a;margin-left:2px;cursor:help}
 .chip .idsalv{flex:none;font-size:11px;font-weight:700;line-height:1;padding:2px 4px;border-radius:3px;background:#3a2f00;color:var(--gold);border:1px solid var(--gold);cursor:help}
 .chip .rt{flex:none;font-size:11px;font-weight:700;line-height:1;padding:2px 5px;border-radius:3px;border:1px solid var(--line);color:var(--muted);white-space:nowrap;cursor:help}
 .chip .rt.ok{background:var(--ok);border-color:var(--ok);color:#06200a}
@@ -302,6 +303,17 @@ function problemi(u) {
   for (const x of m) { const sv = salvatoSu(u, x.r.raid); if (sv.length && !(x.r.num && sv.includes(x.r.num))) out.set(x.n, `salvato su ${tipoSigla(x.r.raid)} ID${sv.join("/")}, non su ${sigla(x.r)}`); }
   return out;
 }
+// "!" accanto al nome: segnato all'ID sbagliato (es. segnato a HS #2 ma salvato su HS #1 in una run gia' partita)
+function idSbagliato(u) {
+  const x = iscritto(u), ora = Date.now() / 1000, out = [];
+  for (const t of [...new Set(raidEvento().map(r => r.raid))]) {
+    const sv = [...new Set(((EV.altrove || {})[u] || []).filter(c => c.raid === t && c.num && c.ts < ora).map(c => c.num))];
+    const suoi = raidEvento().filter(r => r.raid === t && r.num && x.raids.includes(r.k));
+    if (sv.length && suoi.length && !suoi.some(r => sv.includes(r.num))) out.push(`Segnato a ${suoi.map(sigla).join(" / ")} ma salvato su ${tipoSigla(t)} ID${sv.join("/")}`);
+  }
+  return out;
+}
+const esclamativo = u => { const l = idSbagliato(u); return l.length ? `<span class="excl" title="${esc(l.join("; "))}">!</span>` : ""; };
 // "ID2": l'ID su cui e' gia' salvato questa settimana (al posto del vecchio segnale di pericolo)
 function badgeID(u, soloRaid) {
   const tipi = [...new Set(raidEvento().map(r => r.raid))];
@@ -385,7 +397,7 @@ function chip(u, opzioni = {}) {
   const toggle = altra ? `<button class="sw" type="button" data-sw="${esc(u)}" data-swr="${opzioni.r}" title="Passa a ${esc(infoSpec(altra).nome)}">⇄</button>` : "";
   if (!opzioni.pool) {
     return `<div class="${classi}" style="--c:${colore(u)}" draggable="true" data-u="${esc(u)}" title="${esc((x.discord || "") + " · " + sp.nome + (fuori ? " · non si e' segnato a questo raid" : ""))}">
-      ${triangolo(qui ? [qui] : null)}<span class="n">${esc(x.nome)}</span>${badgeID(u, (raidDi(opzioni.tab || {}) || {}).raid)}${grado(u)}${ic(k)}${toggle}</div>`;
+      ${triangolo(qui ? [qui] : null)}<span class="n">${esc(x.nome)}</span>${esclamativo(u)}${badgeID(u, (raidDi(opzioni.tab || {}) || {}).raid)}${grado(u)}${ic(k)}${toggle}</div>`;
   }
   const dov = posti(u);
   const tabMie = comp.raids.map((t, r) => r).filter(r => !comp.raids[r].k || x.raids.includes(comp.raids[r].k));
@@ -400,7 +412,7 @@ function chip(u, opzioni = {}) {
   const campo = campoDi(u).map(c => `<img class="ic cpi" src="${R.ICO(c.icona)}" alt="" title="${esc(`Buff del campo: ${c.nome} (${c.prof}), al posto di ${nomeSostituito(c)}`)}" loading="lazy">`).join("");
   const buff = buffCl + (campo ? `<span class="sep"></span>${campo}` : "");
   return `<div class="${classi} pool" style="--c:${colore(u)}" draggable="true" data-u="${esc(u)}" title="${esc(x.discord || "")}">
-    <div class="r1">${triangolo(tr.motivi)}<span class="n">${esc(x.nome)}</span>${badgeID(u)}${grado(u)}${ic(x.spec, k === x.spec ? " attiva" : "")}${x.alt ? ic(x.alt, k === x.alt ? " attiva" : "") : ""}<span class="tag">${tag}</span>${toggle}</div>
+    <div class="r1">${triangolo(tr.motivi)}<span class="n">${esc(x.nome)}</span>${esclamativo(u)}${badgeID(u)}${grado(u)}${ic(x.spec, k === x.spec ? " attiva" : "")}${x.alt ? ic(x.alt, k === x.alt ? " attiva" : "") : ""}<span class="tag">${tag}</span>${toggle}</div>
     ${buff ? `<div class="r2">${buff}</div>` : ""}</div>`;
 }
 

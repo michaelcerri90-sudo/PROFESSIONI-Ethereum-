@@ -171,7 +171,7 @@ function disegnaLista() {
       <label>Inizio<input type="time" data-f="ora" value="${esc(oraDi(r))}" ${legato ? "disabled" : ""}></label>
       <button type="button" class="via" data-via="${n}" ${righe.length < 2 ? "disabled title=\"Serve almeno un raid\"" : ""} aria-label="Togli">✕</button>
       <div class="seq"><button type="button" class="su" data-su="${n}" ${n === 0 ? "disabled" : ""} title="Su">↑</button><button type="button" class="su" data-giu="${n}" ${n === righe.length - 1 ? "disabled" : ""} title="Giu'">↓</button>
-        ${n > 0 ? `<label><input type="checkbox" data-f="dopo" ${r.dopo ? "checked" : ""}>parte dopo il raid sopra (in sequenza)</label>` : ""}</div>
+        ${n > 0 ? `<label><input type="checkbox" data-f="dopo" ${r.dopo ? "checked" : ""}>parte dopo il raid sopra (in sequenza)</label>` : ""}${n > 0 && !r.dopo && oraDi(r) === oraDi(righe[n - 1]) ? `<span class="muted" style="font-size:14px">· parte insieme al raid sopra</span>` : ""}</div>
       <span class="info">${r.k ? `${quanti} iscritti: restano anche se cambi raid, ID, signup, giorno o orari` : "Nuovo: chi era segnato a tutti i raid del suo signup viene segnato anche qui"}</span>
     </div>`;
   }).join("");
