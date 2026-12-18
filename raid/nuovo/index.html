@@ -276,7 +276,7 @@ function disegnaLista() {
     const sgG = signupGiorno(g);
     if (ev && (!con[g] || !sgG.has(con[g]))) con[g] = [...sgG.keys()].pop();
     const SPIEGA_AGG = { separati: "Ognuno col suo orario, nello stesso canale: a un'ora diversa ha un signup suo.",
-      parallelo: "Partono insieme al signup scelto, alla stessa ora: il raid leader sceglie in quale raid va ognuno.",
+      parallelo: "Partono insieme all'ultimo raid del signup scelto (es. un secondo HS accanto a HS1 dopo Onyxia): il raid leader sceglie in quale raid va ognuno.",
       sequenza: "Vengono dopo il signup scelto (o insieme all'ultimo, con la spunta). In gioco gli inviti li fa partire il referente." };
     return `<div class="giorno">
       <div class="testa"><b>${esc(giornoLungo(g))}</b>${scelte.length ? `<div class="modi" role="group" aria-label="Come partono">${scelte.map(m =>
