@@ -126,9 +126,9 @@ window.RAID = (function () {
   const RUOLI = { T: "Tank", H: "Healer", M: "DPS melee", R: "DPS ranged" };
   const TIPI = { raid: "Buff per tutto il raid", gruppo: "Buff per il gruppo", debuff: "Debuff sul boss", utile: "Utilita'" };
   const RAID = [
-    { id: "barrow", nome: "Barrow Deeps", taglia: 10 },
-    { id: "hyjal", nome: "Hyjal Summit", taglia: 20 },
-    { id: "onyxia", nome: "Onyxia's Lair", taglia: 40 },
+    { id: "barrow", nome: "Barrow Deeps", taglia: 10, sigla: "BD" },
+    { id: "hyjal", nome: "Hyjal Summit", taglia: 20, sigla: "HS" },
+    { id: "onyxia", nome: "Onyxia's Lair", taglia: 40, sigla: "ONY" },
     { id: "ubrs", nome: "Upper Blackrock Spire", taglia: 10, sigla: "UBRS" },
   ];
   return { ICO, CLASSI, SPEC, specPer, BUFF, buffDi, RUOLI, TIPI, RAID, PRIMARIE, SECONDARIE, PROF_ICONA, CAMPO, RELAY: "https://professioniethereum.michael-cerri90.workers.dev" };

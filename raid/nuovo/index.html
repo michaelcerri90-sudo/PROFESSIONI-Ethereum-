@@ -81,7 +81,7 @@ input,select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid
 .ore3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .ore3 label{font-size:12px}
 .ore3 input{padding:6px 7px;font-size:15px}
-.riga .campi.due{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}
+.riga .campi.due{grid-template-columns:minmax(0,1.4fr) minmax(0,1.2fr) minmax(0,.8fr)}
 .riga .seq{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--muted);grid-column:1 / -1}
 .riga .seq label{flex-direction:row;align-items:center;gap:6px;font-size:13px}
 .riga .seq input{width:auto}
@@ -146,11 +146,45 @@ let AGENDA = [], RESET = Date.UTC(2026, 0, 7, 4, 0) / 1000;
 // voce = un raid da creare: { k, raid, data, cont ("" = nuovo, o numero dell'ID da continuare), ritrovo, ora, fine, insieme, stato, msg }
 let voci = [];
 const modi = {}; // giorno -> "separati" | "parallelo" | "sequenza" (solo se nel giorno ci sono piu' raid da creare)
-const aggiungi = {}; // giorno -> id di un signup gia' in agenda a cui aggiungere i raid ("" = signup nuovo)
-const evDi = id => AGENDA.find(e => e.id === id);
-// signup gia' in parallelo/sequenza con piu' raid: i nuovi si aggiungono allo stesso modo
-const tipoFisso = e => e && e.raids.length > 1 && ["parallelo", "sequenza"].includes(e.tipo) ? e.tipo : "";
+const con = {}; // giorno -> lettera del signup gia' in agenda a cui si attaccano i raid in parallelo/sequenza
+const LETTERE = ["A", "B", "C", "D", "E", "F"];
+// un canale per giorno: il raid gia' in calendario quel giorno (il piu' vecchio, come fa il bot)
+const evGiorno = g => AGENDA.filter(e => e.data === g).sort((a, b) => a.id.length - b.id.length || (a.id < b.id ? -1 : 1))[0] || null;
 const passiDi = e => e ? new Set(e.raids.map(r => r.passo || 0)).size : 0;
+// signup gia' nel giorno: lettera -> raid
+function signupGiorno(g) {
+  const e = evGiorno(g), m = new Map();
+  if (e) for (const r of e.raids) { if (!m.has(r.sg)) m.set(r.sg, []); m.get(r.sg).push(r); }
+  return m;
+}
+const testoSignup = l => l.map(r => `${sigla(r.raid)}${r.num || ""}`).join("+") + " " + oraIt(l[0].ts);
+// lettera di base: quella del signup gia' in agenda alla stessa ora, o di un raid scelto prima alla stessa ora, se no una nuova
+function letteraBase(v) {
+  const sg = signupGiorno(v.data), qui = voci.filter(x => x.data === v.data && x.stato !== "ok");
+  const ev = evGiorno(v.data), modo = modoDi(v.data, qui, ev);
+  if (ev && modo !== "separati") return con[v.data] && sg.has(con[v.data]) ? con[v.data] : [...sg.keys()].pop();
+  for (const [l, rs] of sg) if (oraIt(rs[0].ts) === v.ora) return l;
+  const prima = qui.slice(0, qui.indexOf(v)).find(x => x.sg && x.ora === v.ora);
+  if (prima) return prima.sg;
+  const usate = new Set([...sg.keys(), ...qui.slice(0, qui.indexOf(v)).map(x => x.sg)]);
+  return LETTERE.find(l => !usate.has(l)) || "A";
+}
+// ID di base: Continua dell'ID gia' attivo in questo reset (il piu' alto), se quel giorno non e' gia' usato dallo stesso raid
+function idBase(v) {
+  const es = idEsistenti(v.raid, v.data, v.ora).map(([n]) => n);
+  const ev = evGiorno(v.data);
+  const oggiGia = new Set([...(ev ? ev.raids.filter(r => r.raid === v.raid).map(r => r.num) : []),
+    ...voci.filter(x => x !== v && x.data === v.data && x.raid === v.raid && x.stato !== "ok").map(x => x.cont ? +x.cont : -1)]);
+  const c = es.filter(n => !oggiGia.has(n));
+  return c.length ? String(Math.max(...c)) : "";
+}
+function sistemaVoci() {
+  for (const v of voci) if (v.stato !== "ok") {
+    if (!v.contMan) v.cont = idBase(v);
+    if (!v.sgMan) v.sg = "";
+  }
+  for (const v of voci) if (v.stato !== "ok" && !v.sg) v.sg = letteraBase(v);
+}
 const settimana = (data, ora) => Math.floor((Date.parse(`${data}T${ora || "21:30"}`) / 1000 - RESET) / 604800);
 
 // ID gia' usati in agenda (reset il mercoledi'): per "Continua #n"
@@ -187,6 +221,13 @@ function disegnaCal() {
     `<div><span class="q">${esc(new Date(e.data + "T12:00").toLocaleDateString("it-IT", { weekday: "short", day: "numeric" }))}</span>${e.link ? `<a href="${esc(e.link)}" target="_blank" rel="noopener">` : "<span>"}${esc(e.nome)} · ${oraIt(e.ts)}${e.link ? "</a>" : "</span>"} · <a href="../modifica/#t=${encodeURIComponent(token)}&e=${encodeURIComponent(e.id)}" target="_blank" rel="noopener" style="color:var(--gold)">modifica</a></div>`).join("") : "";
 }
 
+function selectSignup(v, chiusa) {
+  const sg = signupGiorno(v.data), qui = voci.filter(x => x.data === v.data && x.stato !== "ok");
+  const usate = [...new Set([...sg.keys(), ...qui.map(x => x.sg).filter(Boolean)])].sort();
+  const libera = LETTERE.find(l => !usate.includes(l));
+  return `<label title="Stessa lettera = stesso signup nel canale del giorno">Signup<select data-f="sg" ${chiusa ? "disabled" : ""}>${usate.concat(libera ? [libera] : []).map(l =>
+    `<option value="${l}" ${v.sg === l ? "selected" : ""}>${l}${sg.has(l) ? " · " + esc(testoSignup(sg.get(l))) : usate.includes(l) ? "" : " (nuovo)"}</option>`).join("")}</select></label>`;
+}
 function selectId(v, chiusa) {
   const es = idEsistenti(v.raid, v.data, v.ora);
   if (v.cont && !es.some(([n]) => String(n) === String(v.cont))) v.cont = "";
@@ -203,6 +244,7 @@ function riga(v, modo, i, n, ev) {
     <div class="campi due">
       <label>Raid<select data-f="raid" ${chiusa ? "disabled" : ""}>${R.RAID.map(r => `<option value="${r.id}" ${r.id === v.raid ? "selected" : ""}>${esc(r.nome)}</option>`).join("")}</select></label>
       ${selectId(v, chiusa)}
+      ${selectSignup(v, chiusa)}
     </div>
     ${modo === "separati" ? `<div class="ore3" style="grid-column:1 / -1">${ore(v, chiusa)}</div>` : ""}
     ${seq && !chiusa ? `<div class="seq">
@@ -227,21 +269,21 @@ function disegnaLista() {
     const qui = voci.filter(v => v.data === g);
     const aperti = qui.filter(v => v.stato !== "ok");
     const ag = AGENDA.filter(e => e.data === g);
-    if (aggiungi[g] && !evDi(aggiungi[g])) aggiungi[g] = "";
-    const ev = aperti.length ? evDi(aggiungi[g]) : null;
+    const ev = aperti.length ? evGiorno(g) : null;
     const modo = modoDi(g, aperti, ev);
     const chiuso = inCorso || !aperti.length;
-    const scelte = ev ? ["parallelo", "sequenza"] : aperti.length > 1 ? ["separati", "parallelo", "sequenza"] : [];
-    const fisso = tipoFisso(ev);
-    const SPIEGA_AGG = { parallelo: "Partono insieme a quelli gia' nel signup, alla stessa ora: il raid leader sceglie in quale raid va ognuno.",
-      sequenza: "Vengono dopo quelli gia' nel signup (o insieme all'ultimo, con la spunta). In gioco gli inviti li fa partire il referente." };
+    const scelte = ev || aperti.length > 1 ? ["separati", "parallelo", "sequenza"] : [];
+    const sgG = signupGiorno(g);
+    if (ev && (!con[g] || !sgG.has(con[g]))) con[g] = [...sgG.keys()].pop();
+    const SPIEGA_AGG = { separati: "Ognuno col suo orario, nello stesso canale: a un'ora diversa ha un signup suo.",
+      parallelo: "Partono insieme al signup scelto, alla stessa ora: il raid leader sceglie in quale raid va ognuno.",
+      sequenza: "Vengono dopo il signup scelto (o insieme all'ultimo, con la spunta). In gioco gli inviti li fa partire il referente." };
     return `<div class="giorno">
       <div class="testa"><b>${esc(giornoLungo(g))}</b>${scelte.length ? `<div class="modi" role="group" aria-label="Come partono">${scelte.map(m =>
-        `<button type="button" data-modo="${m}" data-giorno="${g}" aria-pressed="${modo === m}" ${chiuso || (fisso && fisso !== m) ? "disabled" : ""}>${{ separati: "Signup separati", parallelo: "In parallelo", sequenza: "In sequenza" }[m]}</button>`).join("")}</div>` : ""}</div>
-      ${ag.length && aperti.length ? `<label>Signup<select data-agg="${g}" ${chiuso ? "disabled" : ""}><option value="">Nuovo signup</option>${ag.map(e =>
-        `<option value="${esc(e.id)}" ${aggiungi[g] === e.id ? "selected" : ""}>Aggiungi a: ${esc(e.nome)} · ${oraIt(e.ts)}</option>`).join("")}</select></label>` : ""}
-      ${ev ? `<p class="spiega">Gia' nel signup: <b>${esc(ev.nome)}</b> · inizio ${oraIt(ev.ts)}. ${SPIEGA_AGG[modo]}</p>`
-        : aperti.length > 1 ? `<p class="spiega">${SPIEGA[modo]}</p>` : ""}
+        `<button type="button" data-modo="${m}" data-giorno="${g}" aria-pressed="${modo === m}" ${chiuso ? "disabled" : ""}>${{ separati: "Orari propri", parallelo: "In parallelo", sequenza: "In sequenza" }[m]}</button>`).join("")}</div>` : ""}</div>
+      ${ev ? `<p class="spiega">Quel giorno c'e' gia' <b>${esc(ev.nome)}</b>: i raid nuovi vanno nello stesso canale. ${SPIEGA_AGG[modo]}</p>` : aperti.length > 1 ? `<p class="spiega">${SPIEGA[modo]}</p>` : ""}
+      ${ev && modo !== "separati" ? `<label>Con il signup<select data-con="${g}" ${chiuso ? "disabled" : ""}>${[...sgG.entries()].map(([l, rs]) =>
+        `<option value="${l}" ${con[g] === l ? "selected" : ""}>${l} · ${esc(testoSignup(rs))}</option>`).join("")}</select></label>` : ""}
       ${modo !== "separati" && !ev ? `<div class="ore3">${ore(aperti[0], chiuso, g)}</div>` : ""}
       ${(modo === "sequenza" ? aperti : qui).map((v, i, l) => riga(v, modo, i, l.length, ev)).join("")}
     </div>`;
@@ -252,10 +294,9 @@ function disegnaLista() {
   $("crea").textContent = inCorso ? "Creo i raid..." : segnali ? parti.charAt(0).toUpperCase() + parti.slice(1) : "Crea";
   $("crea").disabled = inCorso || !segnali;
 }
-// come partono i raid del giorno; aggiungendo a un signup esistente solo parallelo o sequenza
+// come partono i raid del giorno: orari propri, in parallelo o in sequenza (anche rispetto a un signup gia' in agenda)
 function modoDi(g, aperti, ev) {
-  if (ev) return tipoFisso(ev) || (["parallelo", "sequenza"].includes(modi[g]) ? modi[g] : "sequenza");
-  return aperti.length > 1 ? (modi[g] || "separati") : "separati";
+  return ev || aperti.length > 1 ? (modi[g] || "separati") : "separati";
 }
 // i signup da creare: un raid da solo, i raid di un giorno in parallelo/sequenza, o raid aggiunti a un signup gia' in agenda
 function signup() {
@@ -263,15 +304,15 @@ function signup() {
   for (const g of [...new Set(voci.map(v => v.data))].sort()) {
     const aperti = voci.filter(v => v.data === g && v.stato !== "ok");
     if (!aperti.length) continue;
-    const ev = evDi(aggiungi[g]);
+    const ev = evGiorno(g);
     const modo = modoDi(g, aperti, ev);
-    if (ev) out.push({ tipo: modo, data: g, voci: aperti, ev: ev.id });
-    else if (modo === "separati") aperti.forEach(v => out.push({ tipo: "solo", data: g, voci: [v] }));
+    if (modo === "separati") aperti.forEach(v => out.push({ tipo: "solo", data: g, voci: [v] }));
+    else if (ev) out.push({ tipo: modo, data: g, voci: aperti, ev: ev.id, con: con[g] });
     else out.push({ tipo: modo, data: g, voci: aperti });
   }
   return out;
 }
-function tutto() { disegnaRaid(); disegnaCal(); disegnaLista(); }
+function tutto() { sistemaVoci(); disegnaRaid(); disegnaCal(); disegnaLista(); }
 
 document.addEventListener("click", e => {
   const r = e.target.closest("[data-raid]"); if (r) { scelto = r.dataset.raid; disegnaRaid(); return; }
@@ -282,11 +323,11 @@ document.addEventListener("click", e => {
     else {
       // nello stesso giorno un raid aggiunto prende gli orari di quelli gia' scelti (parallelo/sequenza li condividono)
       const primo = voci.find(v => v.data === k && v.stato !== "ok");
-      voci.push({ k: Math.random().toString(36).slice(2, 8), raid: scelto, data: k, cont: "", ritrovo: primo ? primo.ritrovo : $("ritrovo").value, ora: primo ? primo.ora : $("ora").value || "21:30", fine: primo ? primo.fine : $("fine").value, insieme: false, stato: "", msg: "" });
+      voci.push({ k: Math.random().toString(36).slice(2, 8), raid: scelto, data: k, cont: "", sg: "", ritrovo: primo ? primo.ritrovo : $("ritrovo").value, ora: primo ? primo.ora : $("ora").value || "21:30", fine: primo ? primo.fine : $("fine").value, insieme: false, stato: "", msg: "" });
     }
-    disegnaCal(); disegnaLista(); return;
+    sistemaVoci(); disegnaCal(); disegnaLista(); return;
   }
-  const m = e.target.closest("[data-modo]"); if (m && !m.disabled) { modi[m.dataset.giorno] = m.dataset.modo; disegnaLista(); return; }
+  const m = e.target.closest("[data-modo]"); if (m && !m.disabled) { modi[m.dataset.giorno] = m.dataset.modo; sistemaVoci(); disegnaLista(); return; }
   const su = e.target.closest("[data-su],[data-giu]");
   if (su && !su.disabled) {
     const v = voci.find(x => x.k === (su.dataset.su || su.dataset.giu));
@@ -294,13 +335,13 @@ document.addEventListener("click", e => {
     const a = voci.indexOf(l[i]), b = voci.indexOf(l[j]);
     [voci[a], voci[b]] = [voci[b], voci[a]];
     voci.filter(x => x.data === v.data && x.stato !== "ok")[0].insieme = false;
-    disegnaLista(); return;
+    sistemaVoci(); disegnaLista(); return;
   }
   const x = e.target.closest("[data-via]");
-  if (x) { voci = voci.filter(v => v.k !== x.dataset.via); disegnaCal(); disegnaLista(); }
+  if (x) { voci = voci.filter(v => v.k !== x.dataset.via); sistemaVoci(); disegnaCal(); disegnaLista(); }
 });
 document.addEventListener("change", e => {
-  if (e.target.dataset.agg) { aggiungi[e.target.dataset.agg] = e.target.value; disegnaLista(); return; }
+  if (e.target.dataset.con) { con[e.target.dataset.con] = e.target.value; sistemaVoci(); disegnaLista(); return; }
   const f = e.target.dataset.f; if (!f) return;
   const val = e.target.type === "checkbox" ? e.target.checked : e.target.value;
   // orari del giorno (parallelo/sequenza): valgono per tutti i raid di quel giorno
@@ -309,9 +350,11 @@ document.addEventListener("change", e => {
   for (const v of quali) {
     v[f] = val;
     if (f === "ora") v.ritrovo = meno30(val) || v.ritrovo; // cambiando l'inizio, il ritrovo va a mezz'ora prima
-    if (f === "raid") v.cont = "";
+    if (f === "raid") v.contMan = false;
+    if (f === "cont") v.contMan = true;
+    if (f === "sg") v.sgMan = true;
   }
-  if (f === "ora" || f === "raid") { disegnaCal(); disegnaLista(); }
+  if (["ora", "raid", "cont", "sg"].includes(f)) { sistemaVoci(); disegnaCal(); disegnaLista(); }
   else if (f === "ritrovo" || f === "fine") { /* niente da ridisegnare */ }
 });
 $("prev").onclick = () => { mese = new Date(mese.getFullYear(), mese.getMonth() - 1, 1); disegnaCal(); };
@@ -330,6 +373,8 @@ async function caricaAgenda() {
 }
 $("crea").onclick = async () => {
   if (!token || !cid) return esito("Serve il link del bot: su Discord scrivi <b>/raid crea</b>.", false);
+  sistemaVoci();
+  for (const v of voci) if (v.stato !== "ok") { v.sgMan = true; v.contMan = true; }
   inCorso = true; $("esito").hidden = true;
   const lista = signup();
   disegnaLista();
@@ -339,13 +384,13 @@ $("crea").onclick = async () => {
     const v0 = s.voci[0];
     // passo: 0 = il primo della serata; aggiungendo a un signup, 0 = insieme all'ultimo passo che c'e' gia'
     let passo = 0;
-    const raids = s.voci.map((v, i) => { if ((i > 0 || s.ev) && !(s.tipo === "sequenza" && v.insieme)) passo++; return { raid: v.raid, cont: v.cont ? +v.cont : null, passo: s.tipo === "sequenza" ? passo : 0 }; });
+    const raids = s.voci.map((v, i) => { if ((i > 0 || s.ev) && !(s.tipo === "sequenza" && v.insieme)) passo++; return { raid: v.raid, cont: v.cont ? +v.cont : null, passo: s.tipo === "sequenza" ? passo : 0, sg: v.sg }; });
     try {
       const res = await fetch(R.RELAY + "/raid/nuovo", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ t: token, c: cid, ev: s.ev || undefined, data: s.data, tipo: s.tipo, ora: v0.ora || "21:30", ritrovo: v0.ritrovo, fine: v0.fine, chiusura: $("chiusura").value, note: $("note").value, raids }) });
+        body: JSON.stringify({ t: token, c: cid, ev: s.ev || undefined, con: s.con || undefined, data: s.data, tipo: s.tipo, ora: v0.ora || "21:30", ritrovo: v0.ritrovo, fine: v0.fine, chiusura: $("chiusura").value, note: $("note").value, raids }) });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(d.errore || res.status);
-      const testo = `<b>${esc(d.nome || "")}</b>: ${d.aggiunto ? "raid aggiunti al signup. " : ""}${d.canale ? `canale <b>#${esc(d.canale)}</b> creato. ` : ""}<a href="${esc(d.link)}" target="_blank" rel="noopener">Apri su Discord</a>${d.avviso ? `<br>${esc(d.avviso)}` : ""}`;
+      const testo = `<b>${esc(d.nome || "")}</b>: ${d.aggiunto ? "aggiunto nel canale del giorno. " : ""}${d.canale ? `canale <b>#${esc(d.canale)}</b> creato. ` : ""}<a href="${esc(d.link)}" target="_blank" rel="noopener">Apri su Discord</a>${d.avviso ? `<br>${esc(d.avviso)}` : ""}`;
       s.voci.forEach(v => { v.stato = "ok"; v.msg = testo; });
     } catch (err) { s.voci.forEach(v => { v.stato = "bad"; v.msg = "Non riuscito: " + esc(err.message); }); }
     // l'agenda nuova serve ai signup dopo (es. "Continua" di un ID appena creato)
@@ -353,7 +398,7 @@ $("crea").onclick = async () => {
   }
   inCorso = false; tutto();
   const male = voci.filter(v => v.stato === "bad").length;
-  esito(male ? `${male} raid non creati: controlla l'errore sulla riga e premi di nuovo Crea.` : `Fatto! ${lista.length === 1 ? "Il signup e' su Discord." : `I ${lista.length} signup sono su Discord, ognuno nel suo canale.`}`, !male);
+  esito(male ? `${male} raid non creati: controlla l'errore sulla riga e premi di nuovo Crea.` : `Fatto! I raid sono su Discord: un canale per giorno, un signup per ogni lettera.`, !male);
 };
 if (!token || !cid) { esito("Serve il link del bot: su Discord scrivi <b>/raid crea</b>.", false); tutto(); }
 else caricaAgenda();

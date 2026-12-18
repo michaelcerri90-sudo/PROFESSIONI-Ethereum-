@@ -54,6 +54,11 @@ p{margin:0}
 .chip .segno.ok{background:var(--ok);color:#06200a}
 .chip .segno.meta{color:#f0c040;font-size:18px}
 .chip .idsalv{flex:none;font-size:11px;font-weight:700;line-height:1;padding:2px 4px;border-radius:3px;background:#3a2f00;color:var(--gold);border:1px solid var(--gold);cursor:help}
+.chip .rt{flex:none;font-size:11px;font-weight:700;line-height:1;padding:2px 5px;border-radius:3px;border:1px solid var(--line);color:var(--muted);white-space:nowrap;cursor:help}
+.chip .rt.ok{background:var(--ok);border-color:var(--ok);color:#06200a}
+.chip .rt.manca,.chip .rt.bad,.chip.conflitto .rt{background:#9e2a20;border-color:var(--bad);color:#fff}
+.chip.conflitto{border-color:var(--bad);border-left-color:var(--bad)}
+.chip .tri{flex:none;color:var(--bad);font-size:15px;line-height:1;cursor:help}
 .refsel{position:relative;font-size:16px}
 .refsel summary{cursor:pointer;list-style:none;padding:4px 8px;border:1px solid var(--line);border-radius:4px;background:var(--bg);max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .refsel summary::after{content:" ▾";color:var(--muted)}
@@ -137,7 +142,7 @@ textarea{min-height:120px;resize:vertical}
     <button class="btn" type="button" id="pubblica">Pubblica gruppi</button>
   </div>
   <div id="esito" class="esito" hidden></div>
-  <p class="muted">Clicca un giocatore e poi un posto vuoto (oppure trascinalo). Clicca un giocatore gia' messo per spostarlo; la x lo rimette tra gli iscritti. Accanto al nome: spec principale e seconda spec (quella in uso ha il bordo), sotto i buff che porta. Il tasto ⇄ passa all'altra spec. Chi fa piu' raid nello stesso giorno puo' stare in piu' tabelle (anche in panchina in uno e titolare nell'altro): ✔ verde = messo in tutti i suoi raid, ● giallo = solo in alcuni. A strisce = non si e' segnato a quel raid.</p>
+  <p class="muted">Clicca un giocatore e poi un posto vuoto (oppure trascinalo). Clicca un giocatore gia' messo per spostarlo; la x lo rimette tra gli iscritti. Accanto al nome: spec principale e seconda spec (quella in uso ha il bordo), sotto i buff che porta. Il tasto ⇄ passa all'altra spec. Chi fa piu' raid nello stesso giorno puo' stare in piu' tabelle (anche in panchina in uno e titolare nell'altro). Tag dei raid: <b>grigio</b> = segnato, <b style="color:var(--ok)">verde</b> = messo (HS1, ONY1...), <b style="color:var(--bad)">rosso</b> = manca o messo male; <b>BD 17:00</b> = segnato solo a quell'orario. <b style="color:var(--gold)">ID2</b> = gia' salvato su quell'ID questa settimana. ⚠ = in due raid che partono insieme, in due run dello stesso raid o nell'ID sbagliato. A strisce = non si e' segnato a quel raid.</p>
   <div class="main">
     <aside class="pool" id="pool"></aside>
     <section class="board" id="board"></section>
@@ -200,7 +205,8 @@ const sigla = r => (((R.RAID.find(x => x.nome === r.raidNome) || {}).sigla) || r
 // nome con l'ID della settimana: "Hyjal Summit #1 (continua)"
 const nomeR = r => `${r.raidNome}${r.num ? " #" + r.num : ""}${r.cont ? " (continua)" : ""}`;
 // raid in sequenza dopo il primo: in gioco gli inviti li fa partire il referente
-const inSequenzaDopo = r => EV.tipo === "sequenza" && (r.passo || 0) > Math.min(...EV.raids.map(x => x.passo || 0));
+// (come il bot: i raid in sequenza hanno l'ora del primo, si guarda tra quelli della stessa ora)
+const inSequenzaDopo = r => (r.passo || 0) > Math.min(...EV.raids.filter(x => x.ts === r.ts).map(x => x.passo || 0));
 const aMano = r => (r.aggiunto ? !!r.manuale : inSequenzaDopo(r));
 // raid aggiunti qui: un Nuovo ID prende il primo numero libero della settimana (dopo quelli del signup e degli altri raid aggiunti)
 function sistemaAggiunti() {
@@ -222,7 +228,7 @@ const tabella = (taglia, k, raid) => ({ k: k || null, raid: raid || null, taglia
 
 // raid che si possono comporre, dal piu' piccolo: un bottone ciascuno per aggiungere la tabella
 const RAID_ORD = [...R.RAID].sort((a, b) => a.taglia - b.taglia || a.nome.localeCompare(b.nome));
-document.getElementById("aggiungi").innerHTML = RAID_ORD.map(x => `<button class="btn min" type="button" data-addraid="${x.id}" title="Aggiungi una tabella per ${esc(x.nome)}">${esc(x.sigla || x.nome)} (${x.taglia})</button>`).join(" ");
+document.getElementById("aggiungi").innerHTML = RAID_ORD.map(x => `<button class="btn min" type="button" data-addraid="${x.id}" title="Aggiungi una tabella per ${esc(x.nome)}">${esc(x.nome.length > 20 && x.sigla ? x.sigla : x.nome)} (${x.taglia})</button>`).join(" ");
 // lega la tabella al raid scelto: a un raid del giorno dello stesso tipo se c'e' (prima uno senza tabella), altrimenti
 // resta col solo nome del raid e gli orari della serata; cambiando taglia i gruppi si allungano o chi avanza va in panchina
 function legaRaid(t, id, k) {
@@ -277,6 +283,56 @@ function idSalvato(u) {
   return tag.map(r => `<span class="idsalv" title="Salvato su ${esc(nomeR(r).replace(" (continua)", ""))}: mettilo in quel raid">${esc(sigla(r))}</span>`).join("");
 }
 const segnoPericolo = l => l ? `<span class="peric" title="Salvato su un altro ID questa settimana (reset il mercoledi'): ${esc(l.join(", "))}">⚠️</span>` : "";
+// ---- tag dei giocatori: a quali raid e' segnato, dove e' messo, su che ID e' salvato ----
+const tipoSigla = id => (R.RAID.find(x => x.id === id) || {}).sigla || String(id).toUpperCase();
+// partono insieme: stessa ora e stesso passo (un raid aggiunto "dopo" viene dopo quello a cui e' legato)
+const passoDi = r => (r.passo || 0) + (r.aggiunto && r.manuale ? 0.5 : 0);
+const inParallelo = (a, b) => a.ts === b.ts && passoDi(a) === passoDi(b);
+const salvatoSu = (u, raid) => [...new Set(((EV.altrove || {})[u] || []).filter(c => c.raid === raid && c.num).map(c => c.num))];
+// tabelle in cui e' in un gruppo (la panchina non conta)
+const messoIn = u => comp.raids.map((t, n) => ({ n, t, r: raidDi(t) })).filter(x => x.r && x.t.gruppi.flat().includes(u));
+// tabella -> cosa non va: due run dello stesso raid, due raid che partono insieme, l'ID sbagliato
+function problemi(u) {
+  const m = messoIn(u), out = new Map();
+  for (let i = 0; i < m.length; i++) for (let j = i + 1; j < m.length; j++) {
+    const a = m[i], b = m[j];
+    const why = a.r.raid === b.r.raid ? `messo in due run di ${tipoSigla(a.r.raid)} (stesso lockout)` : inParallelo(a.r, b.r) ? `messo in due raid che partono insieme (${sigla(a.r)} e ${sigla(b.r)})` : "";
+    if (why) { out.set(a.n, why); out.set(b.n, why); }
+  }
+  for (const x of m) { const sv = salvatoSu(u, x.r.raid); if (sv.length && !(x.r.num && sv.includes(x.r.num))) out.set(x.n, `salvato su ${tipoSigla(x.r.raid)} ID${sv.join("/")}, non su ${sigla(x.r)}`); }
+  return out;
+}
+// "ID2": l'ID su cui e' gia' salvato questa settimana (al posto del vecchio segnale di pericolo)
+function badgeID(u, soloRaid) {
+  const tipi = [...new Set(raidEvento().map(r => r.raid))];
+  return tipi.filter(t => !soloRaid || t === soloRaid).flatMap(t => salvatoSu(u, t).map(n => {
+    const dove = ((EV.altrove || {})[u] || []).filter(c => c.raid === t && c.num === n).map(c => `${c.raidNome} di ${giornoBreve(c.ts)}`).join(", ");
+    return `<span class="idsalv" title="Salvato su ${esc(dove)} (reset il mercoledi'): va messo in quell'ID">${tipi.length > 1 && !soloRaid ? tipoSigla(t) + " " : ""}ID${n}</span>`;
+  })).join("");
+}
+// un tag per tipo di raid: grigio = segnato, verde = messo, rosso = manca (e' gia' messo altrove ma non qui) o messo male.
+// Con piu' run dello stesso raid (HS1, HS2) ne basta una; a ore diverse (BD alle 17 e alle 22) l'ora se e' segnato solo ad alcune.
+function tagRaid(u) {
+  const x = iscritto(u), tutti = raidEvento();
+  const out = [], messi = messoIn(u), male = problemi(u);
+  if (tutti.length < 2) return { html: "", male: male.size > 0, motivi: [...new Set(male.values())] };
+  for (const t of [...new Set(tutti.map(r => r.raid))]) {
+    const delTipo = tutti.filter(r => r.raid === t), segnato = delTipo.filter(r => x.raids.includes(r.k)), qui = messi.filter(m => m.r.raid === t);
+    if (!segnato.length && !qui.length) continue;
+    let testo = tipoSigla(t), cl = "", tit = `Segnato a ${segnato.map(nomeR).join(" / ")}`;
+    const ore = new Set(delTipo.map(r => r.ts)), sue = new Set(segnato.map(r => r.ts));
+    if (ore.size > 1 && sue.size && sue.size < ore.size) testo += " " + [...sue].sort().map(oraIt).join("/");
+    if (qui.length) {
+      const sbagli = qui.filter(m => male.has(m.n));
+      testo = qui.map(m => sigla(m.r)).join(" ");
+      cl = sbagli.length ? "bad" : "ok";
+      tit = sbagli.length ? sbagli.map(m => male.get(m.n)).join("; ") : `Messo in ${qui.map(m => nomeR(m.r)).join(", ")}`;
+    } else if (messi.length) { cl = "manca"; tit = `Segnato a ${segnato.map(nomeR).join(" / ")} ma non e' messo`; }
+    out.push(`<span class="rt ${cl}" title="${esc(tit)}">${esc(testo)}</span>`);
+  }
+  return { html: out.join(""), male: male.size > 0, motivi: [...new Set(male.values())] };
+}
+const triangolo = motivi => motivi && motivi.length ? `<span class="tri" title="${esc(motivi.join("; "))}">⚠</span>` : "";
 
 function posti(u) {
   const l = [];
@@ -322,29 +378,29 @@ const grado = u => { const g = (EV.gradi || {})[iscritto(u).u]; return GRADI[g] 
 function chip(u, opzioni = {}) {
   const x = iscritto(u), k = specDi(u, opzioni.r), sp = infoSpec(k), altra = opzioni.pool ? "" : altraDi(u, opzioni.r);
   const fuori = opzioni.tab && opzioni.tab.k && !x.raids.includes(opzioni.tab.k);
-  const classi = `chip${sel && sel.u === u ? " sel" : ""}${fuori ? " fuori" : ""}`;
+  const male = problemi(u), qui = !opzioni.pool && opzioni.r != null ? male.get(opzioni.r) : null;
+  const tr = opzioni.pool ? tagRaid(u) : null;
+  const classi = `chip${sel && sel.u === u ? " sel" : ""}${fuori ? " fuori" : ""}${qui || (tr && tr.male) ? " conflitto" : ""}`;
   const ic = (spec, cl = "") => { const i = infoSpec(spec); return `<img class="ic${cl}" src="${R.ICO(i.icona || "inv_misc_questionmark")}" alt="" title="${esc(i.nome)}" loading="lazy">`; };
   const toggle = altra ? `<button class="sw" type="button" data-sw="${esc(u)}" data-swr="${opzioni.r}" title="Passa a ${esc(infoSpec(altra).nome)}">⇄</button>` : "";
   if (!opzioni.pool) {
     return `<div class="${classi}" style="--c:${colore(u)}" draggable="true" data-u="${esc(u)}" title="${esc((x.discord || "") + " · " + sp.nome + (fuori ? " · non si e' segnato a questo raid" : ""))}">
-      ${segnoPericolo(raidDi(opzioni.tab || {}) ? pericolo(u, raidDi(opzioni.tab)) : null)}<span class="n">${esc(x.nome)}</span>${idSalvato(u)}${grado(u)}${ic(k)}${toggle}</div>`;
+      ${triangolo(qui ? [qui] : null)}<span class="n">${esc(x.nome)}</span>${badgeID(u, (raidDi(opzioni.tab || {}) || {}).raid)}${grado(u)}${ic(k)}${toggle}</div>`;
   }
   const dov = posti(u);
   const tabMie = comp.raids.map((t, r) => r).filter(r => !comp.raids[r].k || x.raids.includes(comp.raids[r].k));
   const dentro = new Set(dov.map(d => d.r)).size;
   const serve = EV.tipo === "parallelo" ? 1 : Math.max(1, tabMie.length);
   const dove = dov.map(d => `${raidDi(comp.raids[d.r]) ? nomeR(raidDi(comp.raids[d.r])) : "Raid " + (d.r + 1)}${d.panca != null ? " (panchina)" : ""}`).join(", ");
-  const segno = !dentro ? "" : dentro >= serve ? `<span class="segno ok" title="In tutti i suoi raid: ${esc(dove)}">✔</span>` : `<span class="segno meta" title="Solo in: ${esc(dove)}">●</span>`;
+
   const stato = x.stato === "ritardo" ? "⏰" : x.stato === "forse" ? "forse" : "";
-  const multi = (EV.raids || []).length > 1;
-  const solo = multi && x.raids.length < EV.raids.length ? EV.raids.filter(r => x.raids.includes(r.k)).map(sigla).join("+") : "";
   const tag = [x.tardi ? `<span class="st tardi" title="Si e' iscritto dopo la chiusura delle iscrizioni: forse non era nella composizione fatta alla chiusura">dopo chiusura</span>` : "",
-    solo ? `<span class="st" title="Segnato solo a questi raid">solo ${esc(solo)}</span>` : "", stato ? `<span class="st">${stato}</span>` : ""].join("");
+    tr.html, stato ? `<span class="st">${stato}</span>` : ""].join("");
   const buffCl = R.buffDi(k).map(b => icona(b.icona, b.nome + (b.tipo === "gruppo" ? " (gruppo)" : ""))).join("");
   const campo = campoDi(u).map(c => `<img class="ic cpi" src="${R.ICO(c.icona)}" alt="" title="${esc(`Buff del campo: ${c.nome} (${c.prof}), al posto di ${nomeSostituito(c)}`)}" loading="lazy">`).join("");
   const buff = buffCl + (campo ? `<span class="sep"></span>${campo}` : "");
   return `<div class="${classi} pool" style="--c:${colore(u)}" draggable="true" data-u="${esc(u)}" title="${esc(x.discord || "")}">
-    <div class="r1">${segno}${segnoPericolo([...new Set((EV.raids || []).filter(r => x.raids.includes(r.k) && !salvatoQui(u, r.raid)).flatMap(r => pericolo(u, r) || []))].join(", ") ? [...new Set((EV.raids || []).filter(r => x.raids.includes(r.k) && !salvatoQui(u, r.raid)).flatMap(r => pericolo(u, r) || []))] : null)}<span class="n">${esc(x.nome)}</span>${idSalvato(u)}${grado(u)}${ic(x.spec, k === x.spec ? " attiva" : "")}${x.alt ? ic(x.alt, k === x.alt ? " attiva" : "") : ""}<span class="tag">${tag}</span>${toggle}</div>
+    <div class="r1">${triangolo(tr.motivi)}<span class="n">${esc(x.nome)}</span>${badgeID(u)}${grado(u)}${ic(x.spec, k === x.spec ? " attiva" : "")}${x.alt ? ic(x.alt, k === x.alt ? " attiva" : "") : ""}<span class="tag">${tag}</span>${toggle}</div>
     ${buff ? `<div class="r2">${buff}</div>` : ""}</div>`;
 }
 
@@ -443,7 +499,7 @@ function disegnaBoard() {
     const rd = raidDi(raid);
     const titolo = rd ? esc(nomeR(rd)) : `Raid ${r + 1}`;
     // tendina per cambiare raid: i raid del giorno (con l'orario se ce n'e' piu' d'uno) e gli altri raid
-    const delGiorno = (EV.raids || []).map(x => ({ v: "k:" + x.k, t: `${nomeR(x)} (${x.taglia})${multi && EV.tipo !== "sequenza" ? " · " + oraIt(x.ts) : ""}`, s: rd && rd.k === x.k }));
+    const delGiorno = (EV.raids || []).map(x => ({ v: "k:" + x.k, t: `${nomeR(x)} (${x.taglia})${multi && new Set((EV.raids || []).map(y => y.ts)).size > 1 ? " · " + oraIt(x.ts) : ""}`, s: rd && rd.k === x.k }));
     const altri = RAID_ORD.filter(x => (rd && rd.aggiunto && rd.raid === x.id) || !(EV.raids || []).some(y => y.raid === x.id))
       .map(x => { const s = !!(rd && rd.aggiunto && rd.raid === x.id); return { v: "id:" + x.id, t: `${s ? nomeR(rd) : x.nome} (${x.taglia})`, s }; });
     const opz = l => l.map(o => `<option value="${o.v}" ${o.s ? "selected" : ""}>${esc(o.t)}</option>`).join("");
