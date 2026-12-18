@@ -64,6 +64,7 @@ p{margin:0}
 .btn.min.on{border-color:var(--gold);color:var(--gold)}
 .chip.assente{border-style:dashed;border-left-style:solid;cursor:default}
 .chip.assente .d{color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.chip.assente .r2.tag{margin-left:0;gap:4px}
 .chip.assente .tag span{font-size:11px;font-weight:700;line-height:1;padding:2px 5px;border-radius:3px;white-space:nowrap}
 .chip.assente .run{background:#3a2f00;color:var(--gold);border:1px solid var(--gold)}
 .chip.assente .no{color:var(--muted);border:1px solid var(--line)}
@@ -447,7 +448,7 @@ function disegnaPool() {
     const c = (R.CLASSI[a.classe] || {}).colore || "#999";
     const run = idQui.size > 1 ? a.run.map(x => `<span class="run" title="${esc(`Salvato su ${x.raidNome} di ${giornoBreve(x.ts)}`)}">${esc(tipoSigla(x.raid) + x.num)} · ${esc(giornoBreve(x.ts))}</span>`).join("") : "";
     const extra = (a.altrove || []).map(g => `<span class="si" title="${esc(`Segnato a ${tipoSigla(g.raid)}${g.num} di ${giornoBreve(g.ts)}: fa l'ID quel giorno`)}">segnato ${esc(giornoBreve(g.ts))}</span>`).join("") + (a.no ? `<span class="no">ha detto no</span>` : "") + (a.con.length ? `<span class="no" title="Si e' segnato con un altro personaggio">segnato con ${esc(a.con.join(", "))}</span>` : "");
-    return `<div class="chip pool assente" style="--c:${c}" title="${esc(a.discord || "")}"><div class="r1"><span class="n">${esc(a.nome)}</span>${a.discord && a.discord !== a.nome ? `<span class="d">${esc(a.discord)}</span>` : ""}<span class="tag">${extra}${run}</span></div></div>`;
+    return `<div class="chip pool assente" style="--c:${c}" title="${esc(a.discord || "")}"><div class="r1"><span class="n">${esc(a.nome)}</span>${a.discord && a.discord !== a.nome ? `<span class="d">${esc(a.discord)}</span>` : ""}</div>${extra || run ? `<div class="r2 tag">${run}${extra}</div>` : ""}</div>`;
   }).join("");
   const bott = sa.length ? `<button class="btn min${mostraAssenti ? " on" : ""}" type="button" id="mostraAssenti">${mostraAssenti ? "Nascondi" : "Mostra"} assenti (${sa.length})</button>` : "";
   $("pool").innerHTML = `<div class="poolhd"><h2>Iscritti</h2>${bott}</div>` + (html || `<p class="muted">Ancora nessun iscritto.</p>`);
