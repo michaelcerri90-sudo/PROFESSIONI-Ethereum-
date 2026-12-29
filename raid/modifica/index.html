@@ -145,6 +145,7 @@ function disegnaCal() {
 function selectId(r) {
   const tieni = r.k && r.num && r.raid === r.raidPrima;
   if (!tieni && r.id === "keep") r.id = "nuovo";
+  else if (tieni && r.id === "nuovo" && !r.idMan) r.id = "keep"; // tornato al raid di prima: stesso ID
   const altri = ((EV && EV.idSettimana) || {})[r.raid] || [];
   return `<label>ID della settimana<select data-f="id">
     ${tieni ? `<option value="keep" ${r.id === "keep" ? "selected" : ""}>#${r.num}${r.cont ? " (continua)" : ""}, come adesso</option>` : ""}
@@ -201,6 +202,7 @@ document.addEventListener("change", e => {
   const r = righe[+riga.dataset.n];
   r[f] = e.target.type === "checkbox" ? e.target.checked : e.target.value;
   if (f === "sg") r.sgMan = true;
+  if (f === "id") r.idMan = true;
   if (f === "dopo" && !r.dopo) { const i = righe.indexOf(r); r.ora = oraDi(righe[i - 1]); r.ritrovo = ritrovoDi(righe[i - 1]); }
   // cambiando l'inizio, il ritrovo va da solo a mezz'ora prima (resta modificabile a mano); un raid nuovo cambia signup con l'ora
   const m = f === "ora" && String(r.ora).match(/^(\d{2}):(\d{2})$/);

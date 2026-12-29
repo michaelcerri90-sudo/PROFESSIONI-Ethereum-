@@ -12,7 +12,7 @@
 :root{
   color-scheme:dark;
   --bg:#0d1117; --panel:#151b24; --panel-2:#1c2430; --line:#2a3442; --ink:#e9e3d2; --muted:#9aa3ae;
-  --gold:#ffd000; --gold-soft:rgba(255,208,0,.14); --ok:#40c040; --bad:#ff6b5a;
+  --gold:#ffd000; --ok:#40c040; --bad:#ff6b5a;
   --font-display:"Alegreya SC","Palatino Linotype",Georgia,serif;
   --font-body:"Alegreya Sans","Segoe UI",system-ui,sans-serif;
 }
@@ -36,9 +36,9 @@ p{margin:0}
 .btn:disabled{opacity:.5;cursor:default}
 .main{display:grid;grid-template-columns:minmax(300px,400px) minmax(0,1fr);gap:14px;align-items:start}
 @media (max-width:900px){.main{grid-template-columns:minmax(0,1fr)}}
-.pool,.board{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:12px;min-width:0}
-.pool{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
-@media (max-width:900px){.pool{position:static;max-height:none}}
+aside.pool,.board{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:12px;min-width:0}
+aside.pool{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
+@media (max-width:900px){aside.pool{position:static;max-height:none}}
 .chip{display:flex;align-items:center;gap:7px;padding:6px 8px;border-radius:4px;background:var(--bg);border:1px solid var(--line);border-left:4px solid var(--c);cursor:pointer;min-width:0;margin-bottom:4px;user-select:none}
 .chip.sel{outline:2px solid var(--gold)}
 .chip img{-webkit-user-drag:none;user-select:none}
@@ -49,10 +49,6 @@ p{margin:0}
 .chip .r2 .ic{width:19px;height:19px}
 .chip .tag{display:flex;gap:4px;margin-left:auto;flex:none}
 .chip .ic.attiva{outline:1px solid var(--gold);outline-offset:1px}
-.chip .peric{flex:none;font-size:16px;line-height:1;cursor:help}
-.chip .segno{flex:none;width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;line-height:1}
-.chip .segno.ok{background:var(--ok);color:#06200a}
-.chip .segno.meta{color:#f0c040;font-size:18px}
 .chip .excl{flex:none;font-size:14px;line-height:1;color:#f5c400;margin-left:2px;cursor:help}
 .chip .idsalv{flex:none;font-size:11px;font-weight:700;line-height:1;padding:2px 4px;border-radius:3px;background:#3a2f00;color:var(--gold);border:1px solid var(--gold);cursor:help}
 .chip .rt{flex:none;font-size:11px;font-weight:700;line-height:1;padding:2px 5px;border-radius:3px;border:1px solid var(--line);color:var(--muted);white-space:nowrap;cursor:help}
@@ -68,6 +64,7 @@ p{margin:0}
 .chip.assente .tag span{font-size:11px;font-weight:700;line-height:1;padding:2px 5px;border-radius:3px;white-space:nowrap}
 .chip.assente .run{background:#3a2f00;color:var(--gold);border:1px solid var(--gold)}
 .chip.assente .no{color:var(--muted);border:1px solid var(--line)}
+.chip.assente .scrivi{margin-left:auto;flex:none;padding:3px 8px;font-size:13px}
 .chip.assente .si{color:var(--ok);border:1px solid var(--ok)}
 .refsel{position:relative;font-size:16px}
 .refsel summary{cursor:pointer;list-style:none;padding:4px 8px;border:1px solid var(--line);border-radius:4px;background:var(--bg);max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -248,6 +245,7 @@ function legaRaid(t, id, k) {
   const scelto = (k && stessi.find(y => y.k === k)) || stessi.find(y => !comp.raids.some(z => z !== t && z.k === y.k));
   const prima = t.k ? null : t.raid;
   t.k = scelto ? scelto.k : null;
+  if (t.raid !== id) delete t.cons; // la lista consumabili era dell'altro raid
   t.raid = id;
   if (t.k) { delete t.num; delete t.cont; delete t.parte; }
   else if (prima !== id) {
@@ -269,30 +267,9 @@ function legaRaid(t, id, k) {
 // lockout (reset il mercoledi'): stesso personaggio confermato nello stesso raid ma con un altro ID della settimana
 // (la "continua" dello stesso ID va bene: e' lo stesso salvataggio)
 const giornoBreve = ts => new Date(ts * 1000).toLocaleDateString("it-IT", { weekday: "short", day: "numeric", month: "numeric", timeZone: "Europe/Rome" });
-function pericolo(u, rd) {
-  const fuori = ((EV.altrove || {})[u] || []).filter(c => c.raid === rd.raid && !(c.num && rd.num && c.num === rd.num)).map(c => `${c.raidNome} di ${giornoBreve(c.ts)}`);
-  const qui = comp.raids.filter(t => { const r = raidDi(t); return r && r.raid === rd.raid && t.gruppi.flat().includes(u); }).length;
-  if (qui > 1) fuori.push("due run di questo raid qui");
-  return fuori.length ? fuori : null;
-}
 // piu' ID dello stesso raid in questo evento (es. Hyjal #1 e #2 in continua in parallelo): sulla scheda di chi
 // e' gia' salvato su uno di quegli ID compare il tag con l'ID, cosi' il raid leader sa dove metterlo. Solo se c'e' il dubbio.
 // salvato su uno degli ID di questo evento (con piu' ID dello stesso raid): nella lista iscritti basta il tag, niente "!"
-const salvatoQui = (u, raid) => { const l = raidEvento().filter(r => r.raid === raid); return l.length > 1 && ((EV.altrove || {})[u] || []).some(c => c.raid === raid && l.some(r => r.num && r.num === c.num)); };
-function idSalvato(u) {
-  const tipi = {};
-  for (const r of raidEvento()) (tipi[r.raid] = tipi[r.raid] || []).push(r);
-  const tag = [];
-  for (const l of Object.values(tipi)) {
-    if (l.length < 2) continue;
-    for (const c of (EV.altrove || {})[u] || []) {
-      const r = l.find(x => x.num && c.num === x.num && c.raid === x.raid);
-      if (r && !tag.some(t => t.k === r.k)) tag.push(r);
-    }
-  }
-  return tag.map(r => `<span class="idsalv" title="Salvato su ${esc(nomeR(r).replace(" (continua)", ""))}: mettilo in quel raid">${esc(sigla(r))}</span>`).join("");
-}
-const segnoPericolo = l => l ? `<span class="peric" title="Salvato su un altro ID questa settimana (reset il mercoledi'): ${esc(l.join(", "))}">⚠️</span>` : "";
 // ---- tag dei giocatori: a quali raid e' segnato, dove e' messo, su che ID e' salvato ----
 const tipoSigla = id => (R.RAID.find(x => x.id === id) || {}).sigla || String(id).toUpperCase();
 // partono insieme: stessa ora e stesso passo (un raid aggiunto "dopo" viene dopo quello a cui e' legato)
@@ -366,7 +343,6 @@ function togliDa(u, d) {
   if (d.panca != null) { const t = comp.raids[d.r]; const p = t ? (t.panca || []).indexOf(u) : -1; if (p >= 0) t.panca.splice(p, 1); }
   else if (comp.raids[d.r] && comp.raids[d.r].gruppi[d.g][d.s] === u) comp.raids[d.r].gruppi[d.g][d.s] = null;
 }
-function togliTutto(u) { posti(u).forEach(d => togliDa(u, d)); }
 // sel = { u, da }: da = posto da cui l'ho preso (spostamento) oppure null se preso dagli iscritti (aggiunta)
 function metti(u, da, r, g, s) {
   const occupante = comp.raids[r].gruppi[g][s];
@@ -408,11 +384,6 @@ function chip(u, opzioni = {}) {
     return `<div class="${classi}" style="--c:${colore(u)}" draggable="true" data-u="${esc(u)}" title="${esc((x.discord || "") + " · " + sp.nome + (fuori ? " · non si e' segnato a questo raid" : ""))}">
       ${triangolo(qui ? [qui] : null)}<span class="n">${esc(x.nome)}</span>${esclamativo(u)}${badgeID(u, (raidDi(opzioni.tab || {}) || {}).raid)}${grado(u)}${ic(k)}${toggle}</div>`;
   }
-  const dov = posti(u);
-  const tabMie = comp.raids.map((t, r) => r).filter(r => !comp.raids[r].k || x.raids.includes(comp.raids[r].k));
-  const dentro = new Set(dov.map(d => d.r)).size;
-  const serve = EV.tipo === "parallelo" ? 1 : Math.max(1, tabMie.length);
-  const dove = dov.map(d => `${raidDi(comp.raids[d.r]) ? nomeR(raidDi(comp.raids[d.r])) : "Raid " + (d.r + 1)}${d.panca != null ? " (panchina)" : ""}`).join(", ");
 
   const stato = x.stato === "ritardo" ? "⏰" : x.stato === "forse" ? "forse" : "";
   const tag = [x.tardi ? `<span class="st tardi" title="Si e' iscritto dopo la chiusura delle iscrizioni: forse non era nella composizione fatta alla chiusura">dopo chiusura</span>` : "",
@@ -448,7 +419,7 @@ function disegnaPool() {
     const c = (R.CLASSI[a.classe] || {}).colore || "#999";
     const run = idQui.size > 1 ? a.run.map(x => `<span class="run" title="${esc(`Salvato su ${x.raidNome} di ${giornoBreve(x.ts)}`)}">${esc(tipoSigla(x.raid) + x.num)} · ${esc(giornoBreve(x.ts))}</span>`).join("") : "";
     const extra = (a.altrove || []).map(g => `<span class="si" title="${esc(`Segnato a ${tipoSigla(g.raid)}${g.num} di ${giornoBreve(g.ts)}: fa l'ID quel giorno`)}">segnato ${esc(giornoBreve(g.ts))}</span>`).join("") + (a.no ? `<span class="no">ha detto no</span>` : "") + (a.con.length ? `<span class="no" title="Si e' segnato con un altro personaggio">segnato con ${esc(a.con.join(", "))}</span>` : "");
-    return `<div class="chip pool assente" style="--c:${c}" title="${esc(a.discord || "")}"><div class="r1"><span class="n">${esc(a.nome)}</span>${a.discord && a.discord !== a.nome ? `<span class="d">${esc(a.discord)}</span>` : ""}</div>${extra || run ? `<div class="r2 tag">${run}${extra}</div>` : ""}</div>`;
+    return `<div class="chip pool assente" style="--c:${c}" title="${esc(a.discord || "")}"><div class="r1"><span class="n">${esc(a.nome)}</span>${a.discord && a.discord !== a.nome ? `<span class="d">${esc(a.discord)}</span>` : ""}<button class="btn min scrivi" type="button" data-scrivi="${esc(a.k)}" title="${esc(a.scritto ? `Messaggio gia' mandato alle ${oraIt(a.scritto)}: clicca per rimandarlo` : "Manda in privato su Discord il link del signup")}">${a.scritto ? `Rimanda · ${oraIt(a.scritto)}` : "Scrivigli"}</button></div>${extra || run ? `<div class="r2 tag">${run}${extra}</div>` : ""}</div>`;
   }).join("");
   const bott = sa.length ? `<button class="btn min${mostraAssenti ? " on" : ""}" type="button" id="mostraAssenti">${mostraAssenti ? "Nascondi" : "Mostra"} assenti (${sa.length})</button>` : "";
   $("pool").innerHTML = `<div class="poolhd"><h2>Iscritti</h2>${bott}</div>` + (html || `<p class="muted">Ancora nessun iscritto.</p>`);
@@ -616,6 +587,16 @@ document.addEventListener("change", e => {
 document.addEventListener("click", e => {
   if (e.target.closest("select, input, .refsel")) return;
   if (e.target.closest("#mostraAssenti")) { mostraAssenti = !mostraAssenti; disegnaPool(); return; }
+  const scr = e.target.closest("[data-scrivi]");
+  if (scr) {
+    const a = (EV.salvatiAssenti || []).find(x => x.k === scr.dataset.scrivi);
+    if (!a || scr.disabled) return;
+    if (a.scritto && !confirm(`Hai gia' scritto a ${a.nome} alle ${oraIt(a.scritto)}. Rimandare il messaggio?`)) return;
+    scr.disabled = true; scr.textContent = "Invio...";
+    chiama("/raid/scrivi-assente", { k: a.k }).then(d => { a.scritto = d.ts; esito(`Messaggio mandato a ${a.nome}.`, true); })
+      .catch(err => esito(`Messaggio a ${a.nome} non mandato: ${err.message}`, false)).finally(disegnaPool);
+    return;
+  }
   const bls = e.target.closest("[data-blscegli]");
   if (bls) {
     const [r, i, id] = bls.dataset.blscegli.split(","), t = comp.raids[+r], l = sceltaBl(t), j = l.indexOf(id);
@@ -652,13 +633,17 @@ document.addEventListener("click", e => {
   if (slot && slot.classList.contains("vuoto")) { if (sel) { const [r, g, s] = slot.dataset.slot.split(",").map(Number); metti(sel.u, sel.da, r, g, s); } return; }
   if (slot && c && sel && sel.u !== c.dataset.u) { const [r, g, s] = slot.dataset.slot.split(",").map(Number); metti(sel.u, sel.da, r, g, s); return; }
   const pz = e.target.closest("[data-panca]");
-  if (pz && sel && !c) { inPanchina(sel.u, sel.da, +pz.dataset.panca); return; }
+  if (pz && sel && !slot && (!c || c.dataset.u !== sel.u)) { inPanchina(sel.u, sel.da, +pz.dataset.panca); return; }
   if (c) { sel = sel && sel.u === c.dataset.u ? null : { u: c.dataset.u, da: origine(c) }; disegna(); }
 });
 // trascina e lascia
 // si trascina sempre la casella intera del giocatore, anche partendo da un'icona (buff, spec) dentro la casella
 document.addEventListener("dragstart", e => { const c = e.target.closest && e.target.closest(".chip"); if (c) { e.dataTransfer.setData("text/plain", c.dataset.u); e.dataTransfer.setDragImage(c, 12, 12); sel = { u: c.dataset.u, da: origine(c) }; } });
-document.addEventListener("dragover", e => { const t = e.target.closest("[data-slot], [data-panca], #pool"); if (t) { e.preventDefault(); t.classList.add("over"); } });
+document.addEventListener("dragover", e => { const t = e.target.closest("[data-slot], [data-panca], #pool"); if (t) { e.preventDefault(); if (t.id !== "pool") t.classList.add("over"); } });
+document.addEventListener("dragend", e => {
+  document.querySelectorAll(".over").forEach(x => x.classList.remove("over"));
+  if (e.dataTransfer && e.dataTransfer.dropEffect === "none") { sel = null; disegna(); }
+});
 document.addEventListener("dragleave", e => { const t = e.target.closest("[data-slot], [data-panca]"); if (t) t.classList.remove("over"); });
 document.addEventListener("drop", e => {
   const u = e.dataTransfer.getData("text/plain"); if (!u || !EV.unita[u]) return;
@@ -687,6 +672,7 @@ $("pubblica").onclick = () => {
   const senza = comp.raids.filter(r => r.gruppi.flat().some(Boolean) && !String(r.ref || "").trim()).map(r => raidDi(r) ? nomeR(raidDi(r)) : "un raid");
   if (senza.length && !confirm(`${senza.join(", ")}: nessun referente.\n\nGli inviti automatici in gioco (ERT) li farai solo tu, dal tuo personaggio. Pubblico lo stesso?\n\n(Annulla e scegli i referenti nella tendina "Referenti" del raid.)`)) return;
   if (!PUBBLICATO && !$("consumabili").value) $("consumabili").value = "- Flask o elisir principale\n- Pozioni di cura e di mana\n- Cibo con buff\n- Bende\n- Reagenti per i buff (candele, polveri)";
+  $("dlg").returnValue = "";
   $("dlg").showModal();
 };
 // gruppi gia' pubblicati: si aggiornano. Il bot avvisa solo chi e' cambiato e manda la stringa nuova solo per i raid cambiati

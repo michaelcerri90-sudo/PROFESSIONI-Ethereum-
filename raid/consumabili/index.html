@@ -224,7 +224,7 @@ function disegna() {
     <select id="copiaChiave"><option value="">Copia questa ${tipo === "lista" ? "parte" : tipo} da…</option>${fonti.map(f => `<option value="${esc(f.v)}">${esc(f.t)}</option>`).join("")}</select>
     ${DATI.liste.some(x => x.id === l.id) && CHIAVE !== TUTTI ? `<button class="btn min" type="button" id="salvaChiave">Salva solo questa ${tipo}</button>` : ""}</div>
     <table><tr><th>Consumabile</th><th style="width:76px">Qtà</th><th style="width:210px">Tipo</th><th class="n" style="width:96px">Prezzo</th><th class="n" style="width:104px">Totale</th><th style="width:26px"></th></tr>`;
-  const cella = (x, j) => x.i.map((id, n) => `${n ? `<span class="o">o</span>` : ""}<img src="${ICO(x.ic[n])}" alt=""><a href="${WH(id)}" target="_blank" rel="noopener">${esc(x.n[n] || "Oggetto " + id)}</a>${j != null && x.i.length > 1 ? `<button class="xalt" type="button" data-xalt="${j},${n}" title="Togli questa alternativa">×</button>` : ""}`).join("");
+  const cella = (x, j) => x.i.map((id, n) => `${n ? `<span class="o">o</span>` : ""}<img src="${esc(ICO(x.ic[n]))}" alt=""><a href="${WH(id)}" target="_blank" rel="noopener">${esc(x.n[n] || "Oggetto " + id)}</a>${j != null && x.i.length > 1 ? `<button class="xalt" type="button" data-xalt="${j},${n}" title="Togli questa alternativa">×</button>` : ""}`).join("");
   for (const p of padri(CHIAVE)) for (const x of (l.voci[p] || []))
     o += `<tr class="ered"><td><div class="it">${cella(x)}<span class="tagx">da ${esc(nomeChiave(p))}</span></div></td><td class="n">${x.q}</td><td>${x.o ? "obbligatorio" : "consigliato"}</td><td class="n">${soldi(prezzoRiga(x))}</td><td class="n">${soldi(prezzoRiga(x) == null ? null : prezzoRiga(x) * x.q)}</td><td></td></tr>`;
   (l.voci[CHIAVE] || []).forEach((x, j) => {
@@ -264,7 +264,7 @@ function trova(q) {
 function mostraMenu() {
   const m = $("menu");
   if (!risultati.length) { m.hidden = true; return; }
-  m.innerHTML = risultati.map((x, n) => `<button type="button" class="${n === hl ? "hl" : ""}" data-pick="${n}"><img src="${ICO(x.ic)}" alt="">${esc(x.n)}<span class="p">${soldi(x.p)}</span></button>`).join("");
+  m.innerHTML = risultati.map((x, n) => `<button type="button" class="${n === hl ? "hl" : ""}" data-pick="${n}"><img src="${esc(ICO(x.ic))}" alt="">${esc(x.n)}<span class="p">${soldi(x.p)}</span></button>`).join("");
   m.hidden = false;
 }
 function scegli(x) {
@@ -316,7 +316,7 @@ document.addEventListener("click", async e => {
   if (t.dataset.alt != null) { ALT = +t.dataset.alt; return disegna(); }
   if (t.dataset.xalt) { const [j, n] = t.dataset.xalt.split(",").map(Number), r = l.voci[CHIAVE][j]; for (const k of ["i", "n", "ic"]) r[k].splice(n, 1); segna(l); return disegna(); }
   if (t.dataset.o) { const [j, v] = t.dataset.o.split(",").map(Number); l.voci[CHIAVE][j].o = v; segna(l); return disegna(); }
-  if (t.dataset.via != null) { l.voci[CHIAVE].splice(+t.dataset.via, 1); if (!l.voci[CHIAVE].length) delete l.voci[CHIAVE]; segna(l); return disegna(); }
+  if (t.dataset.via != null) { ALT = null; l.voci[CHIAVE].splice(+t.dataset.via, 1); if (!l.voci[CHIAVE].length) delete l.voci[CHIAVE]; segna(l); return disegna(); }
   if (t.id === "salva") return salva(l);
   if (t.id === "salvaChiave") return salva(l, CHIAVE);
   if (t.id === "cancLista") {
